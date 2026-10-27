@@ -7,7 +7,6 @@ set -e
 . /app/src/xvfb.sh
 . /app/src/vnc.sh
 . /app/src/automation.sh
-. /app/src/config.sh
 . /app/src/mt5.sh
 
 cleanup
@@ -28,8 +27,6 @@ UPDATE_MANAGER_PID=$!
 
 login_automation &
 LOGIN_PID=$!
-
-apply_mt5_config
 
 start_mt5
 wait_for_mt5_and_type_server &
