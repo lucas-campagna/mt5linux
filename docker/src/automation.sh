@@ -1,59 +1,35 @@
 #!/bin/sh
 set -e
 
+open_search_server_window() {
+  while true; do
+    WINDOW_ID=$(xdotool search --classname terminal64.exe 2>/dev/null | head -n 1)
+    [ -n "$WINDOW_ID" ] && break
+    sleep 0.1
+  done
+  xdotool set_window $WINDOW_ID key Alt f a
+}
+
+wait_teminal64_open() {
+  while true; do
+    xdotool search --onlyvisible --classname "terminal64.exe" 2>/dev/null && return 0
+    sleep 1
+  done
+}
+
+is_open_search_server_window() {
+  for WINDOW_ID in $(xdotool search --onlyvisible --classname "terminal64.exe" 2>/dev/null); do
+    WINDOW_NAME=$(xdotool getwindowname $WINDOW_ID)
+    if [ "$WINDOW_NAME" = "" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 server_search_automation() {
-  INPUT_ELEMENT="230 230"
-  CANCEL_BUTTON="800 635"
   # FILE_TOP_MENU_BUTTON="21 41"
   # OPEN_AN_ACCOUNT_BUTTON_FILE_FLOAT_MENU="82 321"
-  open_search_server_window() {
-    while true; do
-      WINDOW_ID=$(xdotool search --classname terminal64.exe 2>/dev/null | head -n 1)
-      [ -n "$WINDOW_ID" ] && break
-      sleep 0.1
-    done
-    xdotool set_window $WINDOW_ID key Alt f a
-  }
-
-  wait_teminal64_open() {
-    while true; do
-      xdotool search --onlyvisible --classname "terminal64.exe" 2>/dev/null && return 0
-      sleep 1
-    done
-  }
-
-  is_open_search_server_window() {
-    for WINDOW_ID in $(xdotool search --onlyvisible --classname "terminal64.exe" 2>/dev/null); do
-      WINDOW_NAME=$(xdotool getwindowname $WINDOW_ID)
-      if [ "$WINDOW_NAME" = "" ]; then
-        return 0
-      fi
-    done
-    return 1
-  }
-
-  search_server_window() {
-    SERVER_NAME=$1
-    [ -z "$SERVER_NAME" ] && return 1
-    if ! is_open_search_server_window >/dev/null; then
-      open_search_server_window
-      local timeout=30
-      local start_time=$(date +%s)
-      while ! is_open_search_server_window >/dev/null; do
-        if [ $(($(date +%s) - start_time)) -ge $timeout ]; then
-          log_info "Timeout waiting for search server window, retrying..."
-          open_search_server_window
-          start_time=$(date +%s)
-        fi
-        sleep 0.1
-      done
-    fi
-    log_info "Server search: typing $SERVER_NAME"
-    xdotool mousemove $INPUT_ELEMENT click 1 type "$SERVER_NAME"
-    xdotool key Enter
-    sleep 3
-    xdotool mousemove $CANCEL_BUTTON click 1
-  }
 
   SEARCHED_SERVERS=""
   wait_teminal64_open
@@ -70,6 +46,32 @@ server_search_automation() {
     fi
   done
   log_error "Should never reach!!!"
+}
+
+search_server_window() {
+  INPUT_ELEMENT="230 230"
+  CANCEL_BUTTON="800 635"
+
+  SERVER_NAME=$1
+  [ -z "$SERVER_NAME" ] && return 1
+  if ! is_open_search_server_window >/dev/null; then
+    open_search_server_window
+    local timeout=30
+    local start_time=$(date +%s)
+    while ! is_open_search_server_window >/dev/null; do
+      if [ $(($(date +%s) - start_time)) -ge $timeout ]; then
+        log_info "Timeout waiting for search server window, retrying..."
+        open_search_server_window
+        start_time=$(date +%s)
+      fi
+      sleep 0.1
+    done
+  fi
+  log_info "Server search: typing $SERVER_NAME"
+  xdotool mousemove $INPUT_ELEMENT click 1 type "$SERVER_NAME"
+  xdotool key Enter
+  sleep 3
+  xdotool mousemove $CANCEL_BUTTON click 1
 }
 
 update_manager_automation() {
