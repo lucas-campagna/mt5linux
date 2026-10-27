@@ -51,9 +51,10 @@ RUN cd /opt/wineprefix/drive_c/MT5 && \
     tar czvf /opt.tar.gz /opt/websockify /opt/noVNC
 
 # Runtime stage - Minimal Alpine image with Wine + MT5
-FROM alpine:3.20
+FROM alpine:3.23
 
 RUN apk add --no-cache \
+    gnutls \
     wine \
     xvfb \
     x11vnc \
