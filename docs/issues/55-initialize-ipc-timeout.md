@@ -209,9 +209,9 @@ Do not “fix” this by lengthening timeouts alone; the goal is successful
    - Or remove any pre-existing FIFO/non-FIFO path safely before `mkfifo`.
    - Ensure the change works under `set -e`.
 3. Fix the misleading startup banner noted in #55:
-   - `docker/src/main.sh` prints `${LOGIN:-not set}` / `${SERVER:-not set}`,
-     while `docker/src/config.sh` reads `$MT5_LOGIN` / `$MT5_SERVER`.
-   - Align variable names so the banner reflects the effective configuration.
+   - Read `MT5_LOGIN`, `MT5_PASSWORD`, and `MT5_SERVER` from `.env` and pass
+     those same names into the container.
+   - Keep the startup banner aligned with the effective environment variables.
 4. Reconcile the README container API with the implementation:
    - `stop()`, `start()`, `status()` / `is_running()` must all exist and work.
    - Document which operations are container-scoped versus connection-scoped.
@@ -290,7 +290,7 @@ Manual validation for Part 1 should include:
   `mt5linux/_udocker_runtime.py`, `mt5linux/_base_runtime.py`
 - `mt5linux/ui.py`
 - `docker/src/main.sh`: startup banner variables
-- `docker/src/config.sh`: `MT5_LOGIN` / `MT5_SERVER` handling
+- `docker/docker-compose.yml`: credential environment-variable mapping
 - `docker/src/automation.sh`: `init_wine`, FIFO setup, server-search automation
 - `docker/src/mt5.sh`: terminal launch flags
 - `tests/e2e/test_initialization.py`

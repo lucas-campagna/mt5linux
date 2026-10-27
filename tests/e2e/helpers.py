@@ -8,9 +8,9 @@ Connection modes (MT5_E2E_MODE, default 'auto'):
 - 'auto': prefer 'container' when the Docker daemon is reachable, otherwise
   'remote' when a server is listening, otherwise None (nothing to test).
 
-Credentials are read from .env (LOGIN, PASSWORD, SERVER), the same keys used
-by tests/integration/test_01.py. SYMBOL optionally selects the instrument for
-trading tests (default EURUSD).
+Credentials are read from .env (MT5_LOGIN, MT5_PASSWORD, MT5_SERVER), the same
+keys used by tests/integration/test_01.py. SYMBOL optionally selects the
+instrument for trading tests (default EURUSD).
 """
 
 import os

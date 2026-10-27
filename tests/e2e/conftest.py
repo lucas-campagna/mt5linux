@@ -17,12 +17,12 @@ load_dotenv()
 
 @pytest.fixture(scope="session")
 def mt5_credentials():
-    login = os.environ.get("LOGIN")
-    password = os.environ.get("PASSWORD")
-    server = os.environ.get("SERVER")
+    login = os.environ.get("MT5_LOGIN")
+    password = os.environ.get("MT5_PASSWORD")
+    server = os.environ.get("MT5_SERVER")
     if not (login and password and server):
         pytest.skip(
-            "LOGIN/PASSWORD/SERVER not set in .env "
+            "MT5_LOGIN/MT5_PASSWORD/MT5_SERVER not set in .env "
             "(same keys as tests/integration/test_01.py)"
         )
     return {"login": int(login), "password": password, "server": server}

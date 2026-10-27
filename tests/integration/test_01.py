@@ -11,9 +11,9 @@ class TestBasicContainerInitialization(unittest.TestCase):
     def test_basic_container_initialization(self):
         mt5 = MetaTrader5()
         assert mt5.initialize(
-            server=os.environ["SERVER"],
-            login=int(os.environ["LOGIN"]),
-            password=os.environ["PASSWORD"],
+            server=os.environ["MT5_SERVER"],
+            login=int(os.environ["MT5_LOGIN"]),
+            password=os.environ["MT5_PASSWORD"],
         )
 
 
