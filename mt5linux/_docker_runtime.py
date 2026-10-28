@@ -122,7 +122,7 @@ class DockerRuntime(Runtime):
         cmd = ["docker", "run", "-d", "--name", name]
         for port_map in ports.keys():
             cmd.extend(["-p", port_map])
-        cmd.extend([f"-e {e}" for e in env_vars])
+        cmd.extend([f"-e{e}" for e in env_vars])
         cmd.append(image)
 
         result = subprocess.run(cmd, capture_output=True, text=True)

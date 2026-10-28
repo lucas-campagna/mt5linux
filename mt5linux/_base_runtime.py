@@ -223,7 +223,7 @@ class Runtime(ABC):
             env_vars.append(f"MT5_SERVER={mt5_server}")
         if ui_password:
             env_vars.append(f"UI_PASSWORD={ui_password}")
-        env_vars.append(f"NOVNC_PORT={self._ui_port}")
+        env_vars.append(f"NOVNC_PAGE_PORT={self._ui_port}")
         env_vars.append(f"NOVNC_HOST={self._ui_host}")
 
         ports = {
