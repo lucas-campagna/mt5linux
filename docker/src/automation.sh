@@ -50,7 +50,6 @@ server_search_automation() {
 
 search_server_window() {
   INPUT_ELEMENT="230 230"
-  CANCEL_BUTTON="800 635"
 
   SERVER_NAME=$1
   [ -z "$SERVER_NAME" ] && return 1
@@ -71,6 +70,11 @@ search_server_window() {
   xdotool mousemove $INPUT_ELEMENT click 1 type "$SERVER_NAME"
   xdotool key Enter
   sleep 3
+  close_search_server_window
+}
+
+close_search_server_window() {
+  CANCEL_BUTTON="800 635"
   xdotool mousemove $CANCEL_BUTTON click 1
 }
 
@@ -88,13 +92,45 @@ update_manager_automation() {
 }
 
 login_automation() {
-  OK_BUTTON="488 449"
+  if [ -n "$MT5_LOGIN" ] && [ -n "$MT5_PASSWORD" ] && [ -n "$MT5_SERVER" ]; then
+    wait_teminal64_open
+    sleep 3
+    while is_open_search_server_window >/dev/null; do
+      sleep 1
+    done
+    xdotool key alt+f+l
+  fi
+
   while true; do
     LOGIN_WINDOW_ID=$(xdotool search --onlyvisible --name "Login" 2>/dev/null | head -n1)
-    [ -z "$LOGIN_WINDOW_ID" ] && sleep 1 && continue
+    [ -z "$LOGIN_WINDOW_ID" ] && sleep 2 && continue
     LOGIN_WINDOW_CLASSNAME=$(xdotool getwindowclassname $LOGIN_WINDOW_ID)
     [ "$LOGIN_WINDOW_CLASSNAME" != "terminal64.exe" ] && sleep 1 && continue
-    xdotool mousemove $OK_BUTTON click 1
+
+    xdotool windowfocus --sync "$LOGIN_WINDOW_ID"
+    if [ -n "$MT5_LOGIN" ] && [ -n "$MT5_PASSWORD" ] && [ -n "$MT5_SERVER" ]; then
+      # 1. Overwrite Login
+      xdotool key ctrl+a
+      xdotool type --clearmodifiers "$MT5_LOGIN"
+      xdotool key Tab
+      # 2. Overwrite Password
+      xdotool key ctrl+a
+      xdotool type --clearmodifiers "$MT5_PASSWORD"
+      xdotool key Tab Tab
+      # 3. Overwrite Server
+      xdotool key ctrl+a
+      xdotool type --clearmodifiers "$MT5_SERVER"
+      # 4. Press OK
+      xdotool key Tab
+      xdotool key Enter
+    else
+      # Press CANCEL
+      xdotool key Tab Tab Tab Tab Tab Enter
+    fi
+
+    while [ -n "$(xdotool search --onlyvisible --name "Login" 2>/dev/null | head -n1)" ]; do
+      sleep 1
+    done
   done
 }
 
