@@ -1,6 +1,14 @@
 #!/bin/sh
 set -e
 
+toggle_algo_trading() {
+  ALGO_TRADING_BUTTON="360 65"
+  WINDOW_ID=$(xdotool search --classname terminal64.exe 2>/dev/null | head -n 1)
+  [ "$WINDOW_ID" ] && return
+  xdotool mousemove $ALGO_TRADING_BUTTON click 1
+
+}
+
 open_search_server_window() {
   while true; do
     WINDOW_ID=$(xdotool search --classname terminal64.exe 2>/dev/null | head -n 1)
