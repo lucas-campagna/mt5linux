@@ -1,4 +1,5 @@
 numpy
 plumbum==1.7.0
 pyparsing==2.4.7
+python-dotenv
 rpyc>=6.0.0,<7

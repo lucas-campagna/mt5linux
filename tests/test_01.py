@@ -4,6 +4,12 @@ from unittest.mock import MagicMock, patch
 
 class TestMetaTrader5Instantiation(unittest.TestCase):
     def setUp(self):
+        self.dotenv_patcher = patch(
+            "mt5linux.metatrader5.dotenv_values", return_value={}
+        )
+        self.dotenv_patcher.start()
+        self.addCleanup(self.dotenv_patcher.stop)
+
         self.mock_runtime = MagicMock()
         self.mock_runtime.start_container.return_value = None
         self.mock_runtime._name = "test-container"

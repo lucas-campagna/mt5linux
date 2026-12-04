@@ -24,6 +24,24 @@ Alternatively, you can run this library using Docker, see the [Docker docs](http
 
 ## Usage
 
+### `.env` configuration
+
+`MetaTrader5` reads unset constructor parameters from a `.env` file in the
+current working directory. Keys are the parameter names in uppercase (for
+example, `mt5_login` uses `MT5_LOGIN` and `ui_host` uses `UI_HOST`).
+
+Configuration precedence is:
+
+1. A non-`None` value passed to `MetaTrader5(...)`
+2. The matching value in `.env`
+3. The built-in default, for parameters that have one
+
+Built-in defaults are `host="localhost"`, `port=18812`, `timeout=300`,
+`engine="auto"`, `image_tag="latest"`, `ui_host="0.0.0.0"`, `vnc_port=5901`,
+`search_on_init=True`, `materialized=True`, and `autostart=False`. Unset
+credentials and UI options without defaults remain `None`. See
+[`.env.example`](.env.example) for the available keys.
+
 ### Option 1: Library-Managed Containers (Recommended for Docker)
 
 By default, `MetaTrader5` attaches to an already-running server and does not

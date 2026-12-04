@@ -1,4 +1,70 @@
+from pathlib import Path
+
+from dotenv import dotenv_values
+
 from mt5linux._container_manager import ContainerManager
+
+_DEFAULTS = {
+    "host": "localhost",
+    "port": 18812,
+    "timeout": 300,
+    "engine": "auto",
+    "image_tag": "latest",
+    "ui_host": "0.0.0.0",
+    "vnc_port": 5901,
+    "search_on_init": True,
+    "materialized": True,
+    "autostart": False,
+}
+_INTEGER_PARAMETERS = {"port", "timeout", "ui_port", "vnc_port"}
+_BOOLEAN_PARAMETERS = {"search_on_init", "materialized", "autostart"}
+
+
+def _parse_env_value(name, value):
+    if name in _INTEGER_PARAMETERS:
+        try:
+            return int(value)
+        except ValueError as exc:
+            raise ValueError(
+                f"Invalid {name.upper()} value in .env: expected an integer"
+            ) from exc
+
+    if name in _BOOLEAN_PARAMETERS:
+        normalized = value.strip().casefold()
+        if normalized in {"1", "true", "yes", "on"}:
+            return True
+        if normalized in {"0", "false", "no", "off"}:
+            return False
+        raise ValueError(
+            f"Invalid {name.upper()} value in .env: expected a boolean "
+            "(true/false, yes/no, on/off, or 1/0)"
+        )
+
+    return value
+
+
+def _resolve_config(parameters):
+    """Resolve constructor values, then .env values, then built-in defaults."""
+    env_path = Path.cwd() / ".env"
+    env_values = (
+        dotenv_values(dotenv_path=env_path, interpolate=False)
+        if env_path.is_file()
+        else {}
+    )
+
+    resolved = {}
+    for name, value in parameters.items():
+        if value is not None:
+            resolved[name] = value
+            continue
+
+        env_value = env_values.get(name.upper())
+        if env_value is not None:
+            resolved[name] = _parse_env_value(name, env_value)
+        else:
+            resolved[name] = _DEFAULTS.get(name)
+
+    return resolved
 
 
 class MetaTrader5(object):
@@ -6,24 +72,28 @@ class MetaTrader5(object):
 
     def __init__(
         self,
-        host="localhost",
-        port=18812,
-        timeout=300,
-        engine="auto",
-        image_tag: str = "latest",
-        mt5_login: str = None,
-        mt5_password: str = None,
-        mt5_server: str = None,
-        ui_port: int = None,
-        ui_password: str = None,
-        ui_host: str = "0.0.0.0",
-        vnc_port: int = 5901,
-        search_on_init: bool = True,
-        materialized: bool = True,
-        autostart: bool = False,
+        host: str | None = None,
+        port: int | None = None,
+        timeout: int | None = None,
+        engine: str | None = None,
+        image_tag: str | None = None,
+        mt5_login: str | None = None,
+        mt5_password: str | None = None,
+        mt5_server: str | None = None,
+        ui_port: int | None = None,
+        ui_password: str | None = None,
+        ui_host: str | None = None,
+        vnc_port: int | None = None,
+        search_on_init: bool | None = None,
+        materialized: bool | None = None,
+        autostart: bool | None = None,
     ):
         """
         MetaTrader5 client for Linux.
+
+        A non-None argument takes precedence over its uppercase key in the
+        `.env` file in the current working directory. Built-in defaults are
+        applied after `.env` values for parameters that define defaults.
 
         Args:
             host: str
@@ -52,7 +122,7 @@ class MetaTrader5(object):
             ui_password: str, optional
                 UI password for the container. Default = None (no password)
             ui_host: str
-                UI (noVNC) host. Default = localhost
+                UI (noVNC) host. Default = 0.0.0.0
             vnc_port: int
                 VNC port. Default = 5901
             search_on_init: bool
@@ -70,24 +140,43 @@ class MetaTrader5(object):
                 connect to an already-running server without starting a container.
                 Default = False
         """
-        self._search_on_init = search_on_init
-        self._materialized = materialized
-        self._autostart = autostart
+        config = _resolve_config(
+            {
+                "host": host,
+                "port": port,
+                "timeout": timeout,
+                "engine": engine,
+                "image_tag": image_tag,
+                "mt5_login": mt5_login,
+                "mt5_password": mt5_password,
+                "mt5_server": mt5_server,
+                "ui_port": ui_port,
+                "ui_password": ui_password,
+                "ui_host": ui_host,
+                "vnc_port": vnc_port,
+                "search_on_init": search_on_init,
+                "materialized": materialized,
+                "autostart": autostart,
+            }
+        )
+        self._search_on_init = config["search_on_init"]
+        self._materialized = config["materialized"]
+        self._autostart = config["autostart"]
         self._container = ContainerManager(
-            engine=engine,
-            host=host,
-            port=port,
-            timeout=timeout,
-            image_tag=image_tag,
-            mt5_login=mt5_login,
-            mt5_password=mt5_password,
-            mt5_server=mt5_server,
-            ui_port=ui_port,
-            ui_password=ui_password,
-            ui_host=ui_host,
-            vnc_port=vnc_port,
-            materialized=materialized,
-            autostart=autostart,
+            engine=config["engine"],
+            host=config["host"],
+            port=config["port"],
+            timeout=config["timeout"],
+            image_tag=config["image_tag"],
+            mt5_login=config["mt5_login"],
+            mt5_password=config["mt5_password"],
+            mt5_server=config["mt5_server"],
+            ui_port=config["ui_port"],
+            ui_password=config["ui_password"],
+            ui_host=config["ui_host"],
+            vnc_port=config["vnc_port"],
+            materialized=config["materialized"],
+            autostart=config["autostart"],
         )
 
         self._container.execute("import sys; sys.path.append('C:\\\\mt5libs')")
