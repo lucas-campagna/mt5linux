@@ -61,6 +61,7 @@ def mt5(mt5_credentials):
         mt5_login=str(mt5_credentials["login"]),
         mt5_password=mt5_credentials["password"],
         mt5_server=mt5_credentials["server"],
+        autostart=True,
     )
     yield client
     try:
@@ -118,6 +119,7 @@ def mt5_unmaterialized(mt5_credentials):
         mt5_password=mt5_credentials["password"],
         mt5_server=mt5_credentials["server"],
         materialized=False,
+        autostart=True,
     )
     yield client
     try:

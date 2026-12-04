@@ -46,12 +46,14 @@ class ContainerManager:
         ui_host: str = "0.0.0.0",
         vnc_port: int = 5901,
         materialized: bool = True,
+        autostart: bool = False,
     ):
         """
-        Initialize ContainerManager and start container if needed.
+        Initialize ContainerManager and optionally start a container.
 
         Args:
-            engine: Container engine to use: 'auto', 'docker', or 'udocker'.
+            engine: Container engine to use when autostart=True: 'auto',
+                'docker', or 'udocker'.
                 'auto' uses docker if available, otherwise udocker.
                 Default = 'auto'
             host: Host to connect to. Default = 0.0.0.0
@@ -70,9 +72,15 @@ class ContainerManager:
                 typed frozen dataclasses from mt5linux.types, solving issue #57.
                 When False, results are returned as plain dicts / netrefs
                 without any reconstruction.
+            autostart: Whether to start a managed container automatically.
+                When False, attach to the given host and port without creating
+                or starting a container. Default = False
         """
         self._engine = engine
         self._host = host
+        self._port = port
+        self._ui_port = ui_port
+        self._container_name = None
         self._timeout = timeout
         self._image = f"lprett/mt5linux:{image_tag}"
         self._mt5_login = mt5_login
@@ -83,20 +91,24 @@ class ContainerManager:
         self._vnc_port = vnc_port
         self._materialized = materialized
 
-        self._runtime = create_runtime(engine)
-
-        self._runtime.start_container(
-            host=host,
-            port=port,
-            image=self._image,
-            mt5_login=mt5_login,
-            mt5_password=mt5_password,
-            mt5_server=mt5_server,
-            ui_port=ui_port,
-            ui_password=ui_password,
-            ui_host=ui_host,
-            vnc_port=vnc_port,
-        )
+        self._runtime = None
+        if autostart:
+            self._runtime = create_runtime(engine)
+            self._runtime.start_container(
+                host=host,
+                port=port,
+                image=self._image,
+                mt5_login=mt5_login,
+                mt5_password=mt5_password,
+                mt5_server=mt5_server,
+                ui_port=ui_port,
+                ui_password=ui_password,
+                ui_host=ui_host,
+                vnc_port=vnc_port,
+            )
+            self._container_name = self._runtime.container_name
+            self._port = self._runtime.port
+            self._ui_port = self._runtime.ui_port
 
         self._ui = None
         self.__conn = self._connect(timeout=self._timeout)
@@ -201,12 +213,12 @@ class ContainerManager:
     @property
     def runtime(self) -> Literal["docker", "udocker"] | None:
         """Get the actual runtime being used ('docker' or 'udocker')."""
-        return self._runtime.name
+        return self._runtime.name if self._runtime is not None else None
 
     @property
-    def name(self) -> str:
+    def name(self) -> str | None:
         """Get the container name."""
-        return self._runtime.container_name
+        return self._container_name
 
     @property
     def host(self) -> str:
@@ -216,12 +228,12 @@ class ContainerManager:
     @property
     def port(self) -> int:
         """Get the RPyC port."""
-        return self._runtime.port
+        return self._port
 
     @property
-    def ui_port(self) -> int:
+    def ui_port(self) -> int | None:
         """Get the UI (noVNC) port."""
-        return self._runtime.ui_port
+        return self._ui_port
 
     @property
     def ui(self) -> int:
@@ -257,9 +269,12 @@ class ContainerManager:
         Returns:
             True if container started successfully, False otherwise
         """
-        return self._runtime.run(
+        if self._runtime is None:
+            self._runtime = create_runtime(self._engine)
+        name = self._container_name or f"mt5linux-{port}"
+        started = self._runtime.run(
             port=port,
-            name=self._name,
+            name=name,
             image=f"lprett/mt5linux:{image_tag}",
             mt5_login=mt5_login,
             mt5_password=mt5_password,
@@ -267,6 +282,11 @@ class ContainerManager:
             vnc_password=vnc_password,
             novnc_port=novnc_port,
         )
+        if started:
+            self._container_name = name
+            self._port = port
+            self._ui_port = novnc_port
+        return started
 
     def stop(self) -> bool:
         """
@@ -275,7 +295,9 @@ class ContainerManager:
         Returns:
             True if stopped successfully, False otherwise
         """
-        return self._runtime.stop(self._name)
+        if self._runtime is None or self._container_name is None:
+            return False
+        return self._runtime.stop(self._container_name)
 
     def remove(self) -> bool:
         """
@@ -284,16 +306,21 @@ class ContainerManager:
         Returns:
             True if removed successfully, False otherwise
         """
-        return self._runtime.remove(self._name)
+        if self._runtime is None or self._container_name is None:
+            return False
+        return self._runtime.remove(self._container_name)
 
     def status(self) -> str:
         """
         Get the current status of the container.
 
         Returns:
-            Container status: 'running', 'exited', 'not found', etc.
+            Container status ('running', 'exited', 'not found', etc.), or
+            'not managed' when autostart is disabled.
         """
-        return self._runtime.status(self._name)
+        if self._runtime is None or self._container_name is None:
+            return "not managed"
+        return self._runtime.status(self._container_name)
 
     def is_running(self) -> bool:
         """Check if the container is currently running."""

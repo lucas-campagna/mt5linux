@@ -17,6 +17,7 @@ mt5 = MetaTrader5(
     mt5_password=mt5_password,
     mt5_server=mt5_server,
     ui_host="192.168.0.101",
+    autostart=True,
 )
 
 time.sleep(5)

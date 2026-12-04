@@ -20,6 +20,7 @@ class MetaTrader5(object):
         vnc_port: int = 5901,
         search_on_init: bool = True,
         materialized: bool = True,
+        autostart: bool = False,
     ):
         """
         MetaTrader5 client for Linux.
@@ -32,7 +33,8 @@ class MetaTrader5(object):
             timeout: int
                 Sync request timeout. Default = 300
             engine: str
-                Container engine to use: 'auto', 'docker', or 'udocker'.
+                Container engine to use when autostart=True: 'auto', 'docker',
+                or 'udocker'.
                 'auto' uses docker if available, otherwise udocker.
                 Default = 'auto'
             image_tag: str
@@ -63,9 +65,14 @@ class MetaTrader5(object):
                 (RPyC cannot pickle MT5 C-extension namedtuples). When False,
                 results are returned as plain dicts / netrefs — the old behaviour
                 before issue #57 was addressed. Default = True
+            autostart: bool
+                Whether to start a managed container automatically. When False,
+                connect to an already-running server without starting a container.
+                Default = False
         """
         self._search_on_init = search_on_init
         self._materialized = materialized
+        self._autostart = autostart
         self._container = ContainerManager(
             engine=engine,
             host=host,
@@ -80,6 +87,7 @@ class MetaTrader5(object):
             ui_host=ui_host,
             vnc_port=vnc_port,
             materialized=materialized,
+            autostart=autostart,
         )
 
         self._container.execute("import sys; sys.path.append('C:\\\\mt5libs')")
@@ -90,6 +98,11 @@ class MetaTrader5(object):
     def container(self) -> ContainerManager:
         """Get the container manager for this MetaTrader5 instance."""
         return self._container
+
+    @property
+    def autostart(self) -> bool:
+        """Whether this client automatically starts a managed container."""
+        return self._autostart
 
     def __del__(self):
         pass

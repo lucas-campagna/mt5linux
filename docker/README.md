@@ -132,9 +132,13 @@ mt5.shutdown()
 
 ## Udocker Fallback
 
-If Docker is not available, the library automatically falls back to [udocker](https://github.com/indigo-dc/udocker), a lightweight wrapper that can run containers without Docker daemon privileges.
+When `autostart=True`, the library automatically falls back to
+[udocker](https://github.com/indigo-dc/udocker) if Docker is unavailable, a
+lightweight wrapper that can run containers without Docker daemon privileges.
+Without `autostart=True`, `MetaTrader5` only attaches to the server already
+running at the configured host and port.
 
-When using the library in `auto` mode (default), it will:
+When using the library in `auto` mode (default) with `autostart=True`, it will:
 1. Try to use Docker if available
 2. Fall back to udocker if Docker is not available
 
@@ -143,9 +147,9 @@ You can also explicitly specify which engine to use:
 ```python
 from mt5linux import MetaTrader5
 
-mt5 = MetaTrader5(engine="docker")   # Force Docker
-mt5 = MetaTrader5(engine="udocker")  # Force udocker
-mt5 = MetaTrader5(engine="auto")     # Auto-detect (default)
+mt5 = MetaTrader5(engine="docker", autostart=True)   # Force Docker
+mt5 = MetaTrader5(engine="udocker", autostart=True)  # Force udocker
+mt5 = MetaTrader5(engine="auto", autostart=True)     # Auto-detect (default)
 ```
 
 For udocker usage, install it first:

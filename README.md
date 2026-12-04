@@ -26,7 +26,9 @@ Alternatively, you can run this library using Docker, see the [Docker docs](http
 
 ### Option 1: Library-Managed Containers (Recommended for Docker)
 
-The library can automatically start and stop Docker containers for you:
+By default, `MetaTrader5` attaches to an already-running server and does not
+start a container. Set `autostart=True` to have the library start and manage a
+Docker container:
 
 ```python
 from mt5linux import MetaTrader5
@@ -37,6 +39,7 @@ mt5 = MetaTrader5(
     mt5_password="your_password",
     mt5_server="Broker-Server",
     engine="auto",        # 'auto', 'docker', or 'udocker'
+    autostart=True,       # start a managed container (default: False)
     image_tag="latest",   # Docker image tag
     ui_port=8080,         # noVNC http port (auto-selected if None)
     ui_host="0.0.0.0",  # noVNC host for the UI URL
@@ -95,7 +98,11 @@ mt5.shutdown()
 When using library-managed containers, access the container manager via the `container` property:
 
 ```python
-mt5 = MetaTrader5(mt5_login=12345678, mt5_password="password")
+mt5 = MetaTrader5(
+    mt5_login=12345678,
+    mt5_password="password",
+    autostart=True,
+)
 
 print(mt5.container.name)        # Container name
 print(mt5.container.status())   # 'running', 'exited', etc.
