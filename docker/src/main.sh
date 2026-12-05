@@ -19,6 +19,9 @@ start_novnc_http
 
 init_wine
 
+algo_trading_automation &
+ALGO_TRADING_PID=$!
+
 server_search_automation &
 SERVER_SEARCH_PID=$!
 
@@ -42,6 +45,7 @@ echo "  - x11vnc :$VNC_PORT (PID: $X11VNC_PID) ${UI_PASSWORD:+[password protecte
 echo "  - noVNC :$NOVNC_PORT (PID: $NOVNC_PID)"
 echo "  - noVNC page :$NOVNC_PAGE_PORT (PID: $NOVNC_PAGE_PID)"
 echo "  - MT5 (PID: $MT5_PID)"
+echo "  - Algo Trading automation (PID: $ALGO_TRADING_PID)"
 echo "  - RPyC server on ${MT5_HOST}:${RPYC_PORT} (PID: $RPYC_PID)"
 echo "  - Watchdog (PID: $WATCHDOG_PID)"
 echo ""

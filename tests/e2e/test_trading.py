@@ -36,6 +36,18 @@ def test_terminal_reports_trading_allowed(mt5_initialized):
     )
 
 
+def test_algo_trading_property_can_toggle_and_restore(mt5_initialized):
+    container = mt5_initialized.container
+    original_state = container.algo_trading
+    target_state = not original_state
+
+    try:
+        container.algo_trading = target_state
+        assert container.algo_trading is target_state
+    finally:
+        container.algo_trading = original_state
+
+
 @pytest.mark.trading
 def test_order_send_is_not_blocked_by_autotrading(mt5_initialized):
     if os.environ.get("MT5_E2E_ALLOW_ORDER_SEND") != "1":

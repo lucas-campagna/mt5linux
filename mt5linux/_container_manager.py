@@ -1,3 +1,4 @@
+import time
 from pickle import PicklingError
 from typing import Literal
 
@@ -22,6 +23,9 @@ def _mt5linux_to_plain(obj):
         return type(obj)(_mt5linux_to_plain(item) for item in obj)
     return obj
 '''.replace("__TAG__", MT5_TYPE_TAG)
+
+ALGO_TRADING_TOGGLE_TIMEOUT = 5.0
+ALGO_TRADING_POLL_INTERVAL = 0.1
 
 
 class ContainerManager:
@@ -236,9 +240,46 @@ class ContainerManager:
         return self._ui_port
 
     @property
-    def ui(self) -> int:
+    def ui(self) -> UI:
         """Get control over the UI."""
         return self._ui
+
+    @property
+    def algo_trading(self) -> bool:
+        """Read Algo Trading state; setting it requires the Docker automation."""
+        trade_allowed = self.eval(
+            "getattr(mt5.terminal_info(), 'trade_allowed', None)"
+        )
+        if trade_allowed is None:
+            raise RuntimeError(
+                "Could not read Algo Trading state; call mt5.initialize() "
+                "successfully first"
+            )
+        if not isinstance(trade_allowed, bool):
+            raise TypeError(
+                "Could not read Algo Trading state from terminal_info()"
+            )
+        return trade_allowed
+
+    @algo_trading.setter
+    def algo_trading(self, enabled: bool) -> None:
+        if not isinstance(enabled, bool):
+            raise TypeError("algo_trading must be set to a bool")
+
+        if self.algo_trading == enabled:
+            return
+
+        self.ui.toggle_algo_trading()
+        deadline = time.monotonic() + ALGO_TRADING_TOGGLE_TIMEOUT
+        while time.monotonic() < deadline:
+            if self.algo_trading == enabled:
+                return
+            time.sleep(ALGO_TRADING_POLL_INTERVAL)
+
+        raise TimeoutError(
+            f"Algo Trading did not become {'enabled' if enabled else 'disabled'} "
+            f"within {ALGO_TRADING_TOGGLE_TIMEOUT:g} seconds"
+        )
 
     def get_runtime(self) -> Literal["docker", "udocker"] | None:
         """Get the container runtime."""

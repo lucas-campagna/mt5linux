@@ -132,6 +132,22 @@ mt5.container.start()  # Start container (if using controlled containers)
 mt5.container.remove() # Remove container
 ```
 
+For the mt5linux Docker container, `algo_trading` reads the terminal's current
+Algo Trading state and can enable or disable it:
+
+```python
+if not mt5.initialize():
+    raise RuntimeError(f"MT5 initialization failed: {mt5.last_error()}")
+
+print(mt5.container.algo_trading)  # True if enabled, False if disabled
+mt5.container.algo_trading = False
+mt5.container.algo_trading = True
+```
+
+Changing the state sends Ctrl+E to the MT5 terminal only when needed, then
+confirms the requested state. This control is available for Docker containers,
+not standalone MT5 servers, and requires an initialized terminal.
+
 For full API documentation, see the [official MetaTrader5 Python integration](https://www.mql5.com/en/docs/integration/python_metatrader5/).
 
 ## Thanks

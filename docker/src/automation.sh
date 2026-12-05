@@ -2,11 +2,21 @@
 set -e
 
 toggle_algo_trading() {
-  ALGO_TRADING_BUTTON="360 65"
-  WINDOW_ID=$(xdotool search --classname terminal64.exe 2>/dev/null | head -n 1)
-  [ "$WINDOW_ID" ] && return
-  xdotool mousemove $ALGO_TRADING_BUTTON click 1
+  WINDOW_ID=$(xdotool search --onlyvisible --classname terminal64.exe 2>/dev/null | head -n 1)
+  [ -n "$WINDOW_ID" ] || return 1
+  xdotool windowfocus --sync "$WINDOW_ID"
+  xdotool key --clearmodifiers ctrl+e
+}
 
+algo_trading_automation() {
+  log_info "Starting Algo Trading hotkey automation"
+  while true; do
+    TOGGLE_COMMAND=$(cat "$WIN_ROOT/algo_trading")
+    [ "$TOGGLE_COMMAND" = "toggle" ] || continue
+    if ! toggle_algo_trading; then
+      log_error "Could not send Ctrl+E to the MT5 terminal window"
+    fi
+  done
 }
 
 open_search_server_window() {
@@ -147,5 +157,6 @@ init_wine() {
   wineboot -init >&2 2>/dev/null || true
   while [ ! -d "$WIN_ROOT" ]; do sleep 0.5; done
 
-  [ -e $WIN_ROOT/server ] || mkfifo -m 666 $WIN_ROOT/server
+  [ -e "$WIN_ROOT/server" ] || mkfifo -m 666 "$WIN_ROOT/server"
+  [ -e "$WIN_ROOT/algo_trading" ] || mkfifo -m 666 "$WIN_ROOT/algo_trading"
 }
