@@ -59,6 +59,9 @@ class TestCLIArgumentParsing:
     def test_compose_up_parser(self):
         """Test compose up subcommand parsing."""
         parser = _create_parser()
+        default_args = parser.parse_args(["compose", "up"])
+        assert default_args.file == "mt5linux.yml"
+
         args = parser.parse_args(["compose", "up", "-f", "test.yml", "--no-pull"])
         assert args.command == "compose"
         assert args.compose_command == "up"
@@ -68,6 +71,9 @@ class TestCLIArgumentParsing:
     def test_compose_down_parser(self):
         """Test compose down subcommand parsing."""
         parser = _create_parser()
+        default_args = parser.parse_args(["compose", "down"])
+        assert default_args.file == "mt5linux.yml"
+
         args = parser.parse_args(["compose", "down", "-f", "test.yml"])
         assert args.command == "compose"
         assert args.compose_command == "down"

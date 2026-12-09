@@ -103,9 +103,14 @@ def _create_parser() -> argparse.ArgumentParser:
         dest="compose_command", metavar="SUBCOMMAND"
     )
 
-    up_parser = compose_subparsers.add_parser("up", help="Create and start servers from YAML")
+    up_parser = compose_subparsers.add_parser(
+        "up", help="Create and start servers from YAML"
+    )
     up_parser.add_argument(
-        "-f", "--file", required=True, help="Path to YAML composition file"
+        "-f",
+        "--file",
+        default="mt5linux.yml",
+        help="Path to YAML composition file (default: mt5linux.yml)",
     )
     up_parser.add_argument(
         "--no-pull", action="store_true", help="Skip pulling images"
@@ -115,7 +120,10 @@ def _create_parser() -> argparse.ArgumentParser:
         "down", help="Stop and remove servers from YAML"
     )
     down_parser.add_argument(
-        "-f", "--file", required=True, help="Path to YAML composition file"
+        "-f",
+        "--file",
+        default="mt5linux.yml",
+        help="Path to YAML composition file (default: mt5linux.yml)",
     )
 
     # list command

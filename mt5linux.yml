@@ -1,0 +1,12 @@
+# Default configuration for `mt5linux compose`.
+#
+# From this directory, create the declared containers with:
+#   mt5linux compose up
+#
+# Stop and remove them with:
+#   mt5linux compose down
+#
+# Pass -f/--file to use a composition file with another name.
+
+servers:
+  demo: {}
