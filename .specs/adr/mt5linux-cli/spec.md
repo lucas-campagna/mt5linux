@@ -55,7 +55,7 @@ Covered by `acceptance-criteria.md`. Each AC must map to at least one task in `t
 - The current image's constructor-like configuration includes host ports for RPyC, noVNC HTTP, and VNC. CLI lookup must resolve actual published host ports rather than assuming fixed ports.
 - `search_on_init` is consumed by `MetaTrader5.initialize()`, while `timeout` and `materialized` are client-side settings. Because the Python client does not load the YAML, only `search_on_init` is stored by the CLI as non-secret Docker metadata for server-name lookup.
 - If `MetaTrader5(host=...)` resolves a container name, Docker lookup takes precedence over the host interpretation. Existing non-container host values retain current behavior. Explicit `host=` remains the documented way to select a host when ambiguity is undesirable.
-- The CLI reads `.env` from its current working directory for variable interpolation. Values supplied directly to the CLI or declared literally in YAML take precedence over `.env`; absent values are generated or use explicit documented defaults.
+- The CLI reads `.env` from its current working directory and interpolates explicit `${VARIABLE}` references in YAML values. Unreferenced `.env` values are not implicitly assigned to fields; literal YAML values and documented defaults are used as written.
 - The CLI must be usable as both `mt5linux ...` and `python -m mt5linux ...`.
 - Linux-only dependencies must not be imported by the Windows server path or installed into shared runtime requirements.
 

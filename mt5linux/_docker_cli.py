@@ -408,7 +408,9 @@ class DockerCLI:
     def _resolve_compose_params(
         self, params: dict, env_values: dict, server_name: str
     ) -> dict:
-        """Resolve compose parameters with precedence."""
+        """Interpolate .env references and apply YAML values or defaults."""
+        params = self._interpolate_env_references(params, env_values, server_name)
+
         # Default values matching MetaTrader5.__init__
         defaults = {
             "tag": "latest",
@@ -426,17 +428,45 @@ class DockerCLI:
 
         resolved = {}
         for key, default in defaults.items():
-            # 1. Explicit YAML value
+            # .env values are used only through explicit ${VARIABLE} references.
+            # Literal YAML values otherwise override defaults.
             if key in params and params[key] is not None:
                 resolved[key] = params[key]
-            # 2. .env value (uppercase key)
-            elif key.upper() in env_values and env_values[key.upper()] is not None:
-                resolved[key] = env_values[key.upper()]
-            # 3. Default
             else:
                 resolved[key] = default
 
         return resolved
+
+    def _interpolate_env_references(
+        self, value: object, env_values: dict, server_name: str
+    ) -> object:
+        """Substitute ${VARIABLE} references in YAML values from the .env file."""
+        if isinstance(value, str):
+            def replace(match: re.Match) -> str:
+                variable = match.group(1)
+                env_value = env_values.get(variable)
+                if env_value is None:
+                    sys.exit(
+                        f"Error: .env variable '{variable}' referenced by server "
+                        f"'{server_name}' is not defined."
+                    )
+                return str(env_value)
+
+            return re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", replace, value)
+
+        if isinstance(value, dict):
+            return {
+                key: self._interpolate_env_references(item, env_values, server_name)
+                for key, item in value.items()
+            }
+
+        if isinstance(value, list):
+            return [
+                self._interpolate_env_references(item, env_values, server_name)
+                for item in value
+            ]
+
+        return value
 
     def compose_down(self, file_path: str) -> int:
         """Stop and remove servers from YAML composition."""

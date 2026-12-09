@@ -225,6 +225,35 @@ servers:
         assert result == 0
         assert mock_docker.call_count == 3
 
+    def test_compose_up_interpolates_env_file(
+        self, cli, mock_docker, tmp_path, monkeypatch, capsys
+    ):
+        """Substitute explicit YAML references using the current directory's .env."""
+        monkeypatch.chdir(tmp_path)
+        Path("mt5linux.yml").write_text(
+            "servers:\n  my_account_1:\n    mt5_password: ${PASSWORD_AC1}\n"
+        )
+        Path(".env").write_text("PASSWORD_AC1=secret-from-env\n")
+        mock_docker.side_effect = [
+            MagicMock(returncode=0, stdout="container-id\n"),  # run
+            MagicMock(
+                returncode=0,
+                stdout=json.dumps(
+                    {
+                        "NetworkSettings": {"Ports": {}},
+                        "Config": {"Labels": {"mt5linux.managed": "true"}},
+                    }
+                ),
+            ),  # inspect
+        ]
+
+        result = cli.compose_up("mt5linux.yml", pull=False)
+
+        assert result == 0
+        run_args = mock_docker.call_args_list[0][0][0]
+        assert "MT5_PASSWORD=secret-from-env" in run_args
+        assert "secret-from-env" not in capsys.readouterr().out
+
     def test_compose_down_happy_path(self, cli, mock_docker, tmp_path):
         """Test compose down happy path."""
         yaml_file = tmp_path / "compose.yml"

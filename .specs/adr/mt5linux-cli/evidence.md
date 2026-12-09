@@ -9,18 +9,18 @@ Each AC ID from `acceptance-criteria.md` needs one proof item below.
 - [x] AC-1: Windows server smoke test and package build output proving unchanged `ClassicServer` behavior.
 - [x] AC-2: CLI transcripts for `mt5linux --help`, `python -m mt5linux --help`, and no-subcommand help.
 - [x] AC-3: CLI transcript and Docker inspect output for a default `mt5linux run` container, including generated endpoint mappings and restart policy.
-- [x] AC-4: CLI transcript and container inspect output for `compose up`, demonstrating YAML interpolation, `.env` precedence, generated values, and restart policy.
+- [x] AC-4: CLI transcript and container inspect output for `compose up`, demonstrating explicit YAML `${VARIABLE}` interpolation from `.env`, generated values, and restart policy.
 - [x] AC-5: Redacted `list`/`inspect` output for managed and manually Docker-created managed containers, plus proof that unrelated containers and secrets are excluded.
 - [x] AC-6: CLI transcripts and Docker state for `start`, `stop`, `restart`, `logs`, and `rm`, showing stopped-but-retained versus explicit removal.
 - [x] AC-7: Python regression test proving server-name resolution, Docker endpoint use, `search_on_init` metadata use, and no YAML loading.
-- [x] AC-8: Existing constructor/configuration regression tests and explicit `.env` precedence evidence.
+- [x] AC-8: Existing constructor/configuration regression tests and explicit `.env` interpolation evidence.
 - [x] AC-9: Installed metadata and Windows build evidence showing the Linux-only dependency is isolated.
 - [x] AC-10: Regression test output for missing Docker/unusable daemon, pull failure, duplicate name, invalid YAML/file, missing container, unresolved endpoint, and secret suppression.
 - [x] AC-11: Image-variable audit notes and repeatable Linux Docker regression coverage.
 
 ## Automated checks [Specialist]
 
-- [x] Unit tests for CLI argument parsing, YAML validation, `.env` precedence, missing/generated values, managed-container filtering, and Docker command construction.
+- [x] Unit tests for CLI argument parsing, YAML validation, `.env` interpolation, missing/generated values, managed-container filtering, and Docker command construction.
 - [x] Unit tests for Docker inspect parsing, endpoint selection, restart-policy arguments, and secret suppression.
 - [x] Unit tests for `MetaTrader5("<server-name>")` resolution while preserving explicit constructor behavior.
 - [x] Integration test for Linux `run`, `compose up`, `list`, `start`, `stop`, `restart`, `logs`, and `rm` using mocked Docker subprocess boundaries.

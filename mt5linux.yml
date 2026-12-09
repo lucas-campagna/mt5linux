@@ -1,12 +1,51 @@
-# Default configuration for `mt5linux compose`.
+# Example configuration for `mt5linux compose` (not standard Docker Compose).
 #
-# From this directory, create the declared containers with:
+# From the project root, create the containers with:
 #   mt5linux compose up
+# An alternate file can be selected with `--file custom.yml`.
 #
-# Stop and remove them with:
+# Stop and remove the containers declared below with:
 #   mt5linux compose down
 #
-# Pass -f/--file to use a composition file with another name.
+# Each key under `servers` is the Docker container name. Add more entries to
+# run more MT5 containers. The compose command reads `.env` from the current
+# working directory and substitutes explicit ${VARIABLE} references in YAML
+# values. An unreferenced .env value is not applied automatically, and a
+# referenced variable missing from .env is an error.
+#
+# Example .env file (create separately; .env is ignored by git):
+#   MT5_LOGIN_AC1=12345678
+#   PASSWORD_AC1=replace-with-your-password
+#   MT5_SERVER_AC1=Broker-Demo
+#   MT5_LOGIN_AC2=87654321
+#   PASSWORD_AC2=replace-with-your-password
+#   MT5_SERVER_AC2=Broker-Live
 
 servers:
-  demo: {}
+  my_account_1:
+    # Image tag for the fixed lprett/mt5linux repository.
+    tag: latest
+
+    # These use the variable names from the .env file above.
+    mt5_login: ${MT5_LOGIN_AC1}
+    mt5_password: ${PASSWORD_AC1}
+    mt5_server: ${MT5_SERVER_AC1}
+    # Search on initialization is enabled automatically when all three
+    # credentials above are present.
+
+    # Optional host ports. Leave unset to let Docker assign available ports,
+    # especially when running multiple servers.
+    # rpyc_port: 18812      # Fixed host port -> container port 18812
+    # novnc_port: 8080      # Fixed host port -> container port 8080
+    # novnc_ws_port: 6080   # Fixed host port -> container port 6080
+    # vnc_port: 5901        # Fixed host port -> container port 5901
+
+    # Optional noVNC settings; host defaults to 0.0.0.0.
+    # host: "0.0.0.0"
+    # ui_password: replace-with-your-ui-password
+
+  my_account_2:
+    tag: latest
+    mt5_login: ${MT5_LOGIN_AC2}
+    mt5_password: ${PASSWORD_AC2}
+    mt5_server: ${MT5_SERVER_AC2}

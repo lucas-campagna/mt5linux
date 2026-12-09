@@ -185,73 +185,62 @@ class TestYAMLValidation:
         assert exc.value.code != 0
 
 
-class TestEnvPrecedence:
-    """Tests for .env value precedence in compose."""
+class TestEnvInterpolation:
+    """Tests for .env interpolation in compose."""
 
     @pytest.fixture
     def cli(self):
         with patch.object(DockerCLI, "_check_docker", lambda self: None):
             return DockerCLI()
 
-    def test_explicit_overrides_env(self, cli, tmp_path):
-        """Test explicit YAML values override .env."""
-        env_file = tmp_path / ".env"
-        env_file.write_text("MT5_LOGIN=env-value\n")
-        old_cwd = Path.cwd()
-        try:
-            import os
-            os.chdir(tmp_path)
-            params = {"mt5_login": "explicit-value"}
-            env_values = {"MT5_LOGIN": "env-value"}
-            resolved = cli._resolve_compose_params(params, env_values, "test")
-            assert resolved["mt5_login"] == "explicit-value"
-        finally:
-            os.chdir(old_cwd)
+    def test_explicit_overrides_env(self, cli):
+        """Literal YAML values are not replaced by unreferenced .env values."""
+        params = {"mt5_login": "explicit-value"}
+        env_values = {"MT5_LOGIN": "env-value"}
+        resolved = cli._resolve_compose_params(params, env_values, "test")
+        assert resolved["mt5_login"] == "explicit-value"
 
-    def test_env_overrides_default(self, cli, tmp_path):
-        """Test .env values override defaults."""
-        env_file = tmp_path / ".env"
-        env_file.write_text("MT5_LOGIN=env-value\n")
-        old_cwd = Path.cwd()
-        try:
-            import os
-            os.chdir(tmp_path)
-            params = {}
-            env_values = {"MT5_LOGIN": "env-value"}
-            resolved = cli._resolve_compose_params(params, env_values, "test")
-            assert resolved["mt5_login"] == "env-value"
-        finally:
-            os.chdir(old_cwd)
+    def test_env_value_used_when_referenced(self, cli):
+        """A YAML ${VARIABLE} reference is replaced from .env."""
+        params = {
+            "mt5_login": "${LOGIN_AC1}",
+            "mt5_password": "${PASSWORD_AC1}",
+        }
+        env_values = {
+            "LOGIN_AC1": "123456",
+            "PASSWORD_AC1": "secret-value",
+        }
+        resolved = cli._resolve_compose_params(params, env_values, "account1")
+        assert resolved["mt5_login"] == "123456"
+        assert resolved["mt5_password"] == "secret-value"
 
-    def test_default_when_none(self, cli, tmp_path):
-        """Test defaults used when no explicit or env value."""
-        old_cwd = Path.cwd()
-        try:
-            import os
-            os.chdir(tmp_path)
-            params = {}
-            env_values = {}
-            resolved = cli._resolve_compose_params(params, env_values, "test")
-            assert resolved["mt5_login"] is None
-            assert resolved["tag"] == "latest"
-            assert resolved["vnc_port"] is None
-            assert resolved["host"] == "0.0.0.0"
-        finally:
-            os.chdir(old_cwd)
+    def test_env_values_are_not_applied_implicitly(self, cli):
+        """Unreferenced .env keys do not override defaults."""
+        resolved = cli._resolve_compose_params(
+            {}, {"MT5_LOGIN": "env-value"}, "test"
+        )
+        assert resolved["mt5_login"] is None
 
-    def test_generated_ports_are_none(self, cli, tmp_path):
+    def test_missing_env_reference_is_an_error(self, cli):
+        """Fail clearly when a YAML reference is absent from .env."""
+        with pytest.raises(SystemExit, match="PASSWORD_AC1"):
+            cli._resolve_compose_params(
+                {"mt5_password": "${PASSWORD_AC1}"}, {}, "account1"
+            )
+
+    def test_default_when_none(self, cli):
+        """Test defaults used when no explicit or referenced env value."""
+        resolved = cli._resolve_compose_params({}, {}, "test")
+        assert resolved["mt5_login"] is None
+        assert resolved["tag"] == "latest"
+        assert resolved["vnc_port"] is None
+        assert resolved["host"] == "0.0.0.0"
+
+    def test_generated_ports_are_none(self, cli):
         """Test port values default to None (auto-assign)."""
-        old_cwd = Path.cwd()
-        try:
-            import os
-            os.chdir(tmp_path)
-            params = {}
-            env_values = {}
-            resolved = cli._resolve_compose_params(params, env_values, "test")
-            assert resolved["rpyc_port"] is None
-            assert resolved["novnc_port"] is None
-        finally:
-            os.chdir(old_cwd)
+        resolved = cli._resolve_compose_params({}, {}, "test")
+        assert resolved["rpyc_port"] is None
+        assert resolved["novnc_port"] is None
 
 
 class TestManagedContainerFiltering:
