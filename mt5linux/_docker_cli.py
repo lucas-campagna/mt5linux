@@ -43,10 +43,13 @@ class DockerCLI:
             sys.exit(f"Error: Failed to check Docker daemon: {e}")
 
     def _run_docker(
-        self, args: list[str], capture: bool = True, check: bool = False
+        self, args: list[str], capture: bool = True, check: bool = False, silent: bool = False
     ) -> subprocess.CompletedProcess:
         """Run a docker command."""
         cmd = ["docker"] + args
+        if silent:
+            # Use DEVNULL to completely suppress output (including Docker's direct console writes)
+            return subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True, check=check)
         return subprocess.run(cmd, capture_output=capture, text=True, check=check)
 
     def _generate_name(self) -> str:
@@ -159,9 +162,9 @@ class DockerCLI:
         # Pull image if needed
         if pull:
             print(f"Pulling image '{image}'...")
-            result = self._run_docker(["pull", image], capture=False)
+            result = self._run_docker(["pull", image], capture=True, silent=True)
             if result.returncode != 0:
-                sys.exit(f"Error: Failed to pull image '{image}'.")
+                sys.exit(f"Error: Failed to pull image '{image}': {result.stderr.strip()}")
 
         # Build docker run command
         cmd = ["run", "-d", "--restart", "unless-stopped", "--name", name]
@@ -208,9 +211,9 @@ class DockerCLI:
         cmd.append(image)
 
         print(f"Creating container '{name}'...")
-        result = self._run_docker(cmd, capture=False)
+        result = self._run_docker(cmd, capture=True, silent=True)
         if result.returncode != 0:
-            sys.exit("Error: Failed to create container.")
+            sys.exit(f"Error: Failed to create container: {result.stderr.strip()}")
 
         # Wait a moment and inspect to get actual port mappings
         import time
@@ -255,8 +258,6 @@ class DockerCLI:
         result = self._run_docker(cmd, capture=True)
         if result.returncode != 0:
             print(f"Warning: Failed to start noVNC defaults.json updater: {result.stderr.strip()}")
-        else:
-            print(f"Started noVNC defaults.json background updater for {name}")
 
     def compose_up(self, file_path: str, pull: bool) -> int:
         """Create and start servers from YAML composition."""
@@ -301,9 +302,9 @@ class DockerCLI:
             image = resolved.get("image", "lprett/mt5linux:latest")
             if pull:
                 print(f"  Pulling image '{image}'...")
-                result = self._run_docker(["pull", image], capture=False)
+                result = self._run_docker(["pull", image], capture=True, silent=True)
                 if result.returncode != 0:
-                    sys.exit(f"Error: Failed to pull image '{image}' for server '{server_name}'.")
+                    sys.exit(f"Error: Failed to pull image '{image}' for server '{server_name}': {result.stderr.strip()}")
 
             # Build and run container
             cmd = ["run", "-d", "--restart", "unless-stopped", "--name", server_name]
@@ -347,9 +348,9 @@ class DockerCLI:
 
             cmd.append(image)
 
-            result = self._run_docker(cmd, capture=False)
+            result = self._run_docker(cmd, capture=True, silent=True)
             if result.returncode != 0:
-                sys.exit(f"Error: Failed to create container for server '{server_name}'.")
+                sys.exit(f"Error: Failed to create container for server '{server_name}': {result.stderr.strip()}")
 
             # Update noVNC defaults.json with actual host WebSocket port
             import time
@@ -419,8 +420,8 @@ class DockerCLI:
         servers = config["servers"]
         for server_name in servers:
             print(f"Removing server '{server_name}'...")
-            self._run_docker(["stop", server_name], capture=False)
-            self._run_docker(["rm", server_name], capture=False)
+            self.stop(server_name)
+            self.rm(server_name)
             print(f"  Server '{server_name}' removed.")
 
         return 0
@@ -439,7 +440,8 @@ class DockerCLI:
             endpoints = self._get_endpoints(c)
             rpyc = str(endpoints["rpyc"]) if endpoints["rpyc"] else "-"
             novnc = str(endpoints["novnc"]) if endpoints["novnc"] else "-"
-            vnc = str(endpoints["vnc"]) if endpoints["vnc"] else "-"
+            # VNC port is internal (5901), always show it
+            vnc = "5901"
             status = c["status"].split(" ")[0]
             print(f"{c['name']:<20} {status:<15} {rpyc:<8} {novnc:<8} {vnc:<8}")
         return 0
@@ -470,7 +472,7 @@ class DockerCLI:
         print(f"  RPyC: localhost:{host_ports.get('18812', 'not mapped')}")
         print(f"  noVNC: http://localhost:{host_ports.get('8080', 'not mapped')}")
         print(f"  noVNC WebSocket: localhost:{host_ports.get('6080', 'not mapped')}")
-        print(f"  VNC (internal): {host_ports.get('5901', 'not mapped')}")
+        print("  VNC (internal): 5901")
         print()
         print("Labels:")
         for k, v in labels.items():
@@ -482,7 +484,7 @@ class DockerCLI:
         """Start a stopped managed container."""
         if not self._is_managed(name):
             sys.exit(f"Error: Container '{name}' is not a managed MT5 container.")
-        result = self._run_docker(["start", name], capture=False)
+        result = self._run_docker(["start", name], capture=True, silent=True)
         if result.returncode == 0:
             print(f"Container '{name}' started.")
         return result.returncode
@@ -491,7 +493,7 @@ class DockerCLI:
         """Stop a running managed container."""
         if not self._is_managed(name):
             sys.exit(f"Error: Container '{name}' is not a managed MT5 container.")
-        result = self._run_docker(["stop", name], capture=False)
+        result = self._run_docker(["stop", name], capture=True, silent=True)
         if result.returncode == 0:
             print(f"Container '{name}' stopped.")
         return result.returncode
@@ -500,7 +502,7 @@ class DockerCLI:
         """Restart a managed container."""
         if not self._is_managed(name):
             sys.exit(f"Error: Container '{name}' is not a managed MT5 container.")
-        result = self._run_docker(["restart", name], capture=False)
+        result = self._run_docker(["restart", name], capture=True, silent=True)
         if result.returncode == 0:
             print(f"Container '{name}' restarted.")
         return result.returncode
@@ -521,8 +523,8 @@ class DockerCLI:
         if not self._is_managed(name):
             sys.exit(f"Error: Container '{name}' is not a managed MT5 container.")
         # Stop first if running
-        self._run_docker(["stop", name], capture=False)
-        result = self._run_docker(["rm", name], capture=False)
+        self._run_docker(["stop", name], capture=True, silent=True)
+        result = self._run_docker(["rm", name], capture=True, silent=True)
         if result.returncode == 0:
             print(f"Container '{name}' removed.")
         return result.returncode

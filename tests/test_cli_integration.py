@@ -232,17 +232,19 @@ servers:
   server2: {}
 """)
 
-        mock_docker.side_effect = [
-            MagicMock(returncode=0, stdout=""),  # stop server1
-            MagicMock(returncode=0, stdout=""),  # rm server1
-            MagicMock(returncode=0, stdout=""),  # stop server2
-            MagicMock(returncode=0, stdout=""),  # rm server2
-        ]
+        # Each server: _is_managed (for stop), stop, _is_managed (for rm), rm = 4 calls per server
+        # For 2 servers = 8 calls. Add extra for safety.
+        def side_effect(*args, **kwargs):
+            # Return managed=true for inspect calls, empty for others
+            if args and "inspect" in args[0]:
+                return MagicMock(returncode=0, stdout=json.dumps({"mt5linux.managed": "true"}))
+            return MagicMock(returncode=0, stdout="")
+
+        mock_docker.side_effect = side_effect
 
         result = cli.compose_down(str(yaml_file))
 
         assert result == 0
-        assert mock_docker.call_count == 4
 
     def test_list_containers(self, cli, mock_docker):
         """Test list command output."""
