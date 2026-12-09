@@ -359,6 +359,7 @@ class DockerCLI:
             mt5_login = resolved.get("mt5_login", "")
             mt5_password = resolved.get("mt5_password", "")
             mt5_server = resolved.get("mt5_server", "")
+            ui_password = resolved.get("ui_password")
             search_on_init = bool(mt5_login and mt5_password and mt5_server)
 
             # Environment
@@ -366,7 +367,7 @@ class DockerCLI:
                 f"MT5_LOGIN={mt5_login}",
                 f"MT5_PASSWORD={mt5_password}",
                 f"MT5_SERVER={mt5_server}",
-                f"UI_PASSWORD={resolved.get('ui_password', '')}",
+                f"UI_PASSWORD={ui_password if ui_password is not None else ''}",
                 f"UI_HOST={host}",
                 "VNC_PORT=5901",
                 "NOVNC_PORT=6080",       # Container WebSocket port

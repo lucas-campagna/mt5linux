@@ -254,6 +254,51 @@ servers:
         assert "MT5_PASSWORD=secret-from-env" in run_args
         assert "secret-from-env" not in capsys.readouterr().out
 
+    @pytest.mark.parametrize(
+        ("server_config", "expected_ui_password"),
+        [
+            ("my_account: {}", "UI_PASSWORD="),
+            ("my_account:\n    ui_password: null", "UI_PASSWORD="),
+            (
+                "my_account:\n    ui_password: ui-secret",
+                "UI_PASSWORD=ui-secret",
+            ),
+        ],
+        ids=["omitted", "null", "configured"],
+    )
+    def test_compose_ui_password_is_optional(
+        self, cli, mock_docker, tmp_path, monkeypatch, server_config, expected_ui_password
+    ):
+        """Only set a noVNC password when one is configured."""
+        import time
+
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr(time, "sleep", lambda _seconds: None)
+        Path("mt5linux.yml").write_text(f"servers:\n  {server_config}\n")
+        mock_docker.side_effect = [
+            MagicMock(returncode=0, stdout="container-id\n"),  # run
+            MagicMock(
+                returncode=0,
+                stdout=json.dumps(
+                    {
+                        "NetworkSettings": {"Ports": {}},
+                        "Config": {"Labels": {"mt5linux.managed": "true"}},
+                    }
+                ),
+            ),  # inspect
+        ]
+
+        assert cli.compose_up("mt5linux.yml", pull=False) == 0
+
+        run_args = mock_docker.call_args_list[0][0][0]
+        environment = [
+            run_args[index + 1]
+            for index, argument in enumerate(run_args[:-1])
+            if argument == "-e"
+        ]
+        assert expected_ui_password in environment
+        assert "UI_PASSWORD=None" not in environment
+
     def test_compose_down_happy_path(self, cli, mock_docker, tmp_path):
         """Test compose down happy path."""
         yaml_file = tmp_path / "compose.yml"
