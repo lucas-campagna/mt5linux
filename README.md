@@ -20,11 +20,37 @@ For an explanation of who should use mt5linux and why, see [Motivation and Use C
 
 ## Docker
 
-Alternatively, you can run this library using Docker, see the [Docker docs](https://github.com/lucas-campagna/mt5linux/tree/master/docker#docker).
+### Linux Docker CLI
+
+On Linux, install the CLI with YAML composition support and start a managed
+container:
+
+```bash
+pip install "mt5linux[linux]"
+mt5linux run
+mt5linux list
+```
+
+The CLI assigns host ports automatically by default, so multiple containers can
+run at once. For a multi-container example, see the root
+[`mt5linux.yml`](mt5linux.yml) and the [Linux Docker CLI guide](docs/CLI.md).
+`mt5linux compose up` and `mt5linux compose down` use `mt5linux.yml` in the
+current directory by default; pass `-f/--file` to select another file.
+
+### Direct Docker deployment
+
+To manage the image directly with Docker or standard Docker Compose, see the
+[Docker guide](docker/README.md). This is separate from the custom
+`mt5linux compose` command and its `servers:` YAML format.
 
 ## Usage
 
 ### `.env` configuration
+
+This section describes `.env` defaults for the Python `MetaTrader5(...)` API.
+The Linux CLI's `compose` command has different behavior: it substitutes
+explicit `${VARIABLE}` references in YAML values. See the
+[CLI guide](docs/CLI.md#yaml-composition-and-env-files).
 
 `MetaTrader5` reads unset constructor parameters from a `.env` file in the
 current working directory. Keys are the parameter names in uppercase (for
@@ -73,7 +99,13 @@ mt5.shutdown()
 
 ### Option 2: Manual Docker
 
-Run Docker manually with `docker compose up -d`, then connect:
+Start the standard Docker Compose configuration from the project root:
+
+```bash
+docker compose -f docker/docker-compose.yml up -d
+```
+
+Then connect:
 
 ```python
 from mt5linux import MetaTrader5
@@ -152,14 +184,16 @@ For full API documentation, see the [official MetaTrader5 Python integration](ht
 
 ## CLI autocomplete (optional)
 
-`mt5linux` supports shell autocomplete for commands and managed container names via `argcomplete`.
+`mt5linux` supports shell autocomplete for commands and managed container names
+via `argcomplete`.
 
 ```bash
-pip install "mt5linux[autocomplete]"
+pip install "mt5linux[linux,autocomplete]"
 activate-global-python-argcomplete --user
 ```
 
-Restart your shell after activation. For shell-specific/manual setup, see the `argcomplete` documentation.
+Restart your shell after activation. For shell-specific/manual setup and details
+on the completed commands, see the [CLI guide](docs/CLI.md#shell-autocomplete).
 
 ## Thanks
 

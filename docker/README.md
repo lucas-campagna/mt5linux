@@ -2,6 +2,12 @@
 
 Run mt5linux using Docker for an isolated environment with Wine and all dependencies pre-configured.
 
+> This guide covers direct Docker and standard Docker Compose usage. For the
+> managed Linux `mt5linux` CLI, see the [CLI guide](../docs/CLI.md). The CLI uses
+> the custom `servers:` format in the project-root `mt5linux.yml`, not this
+> directory's `docker-compose.yml`. `.env` handling in this guide is Docker
+> Compose's; the CLI uses explicit `${VARIABLE}` references in its YAML file.
+
 ## Quick Start
 
 You have two options:

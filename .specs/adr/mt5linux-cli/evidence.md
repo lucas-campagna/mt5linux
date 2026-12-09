@@ -13,7 +13,7 @@ Each AC ID from `acceptance-criteria.md` needs one proof item below.
 - [x] AC-5: Redacted `list`/`inspect` output for managed and manually Docker-created managed containers, plus proof that unrelated containers and secrets are excluded.
 - [x] AC-6: CLI transcripts and Docker state for `start`, `stop`, `restart`, `logs`, and `rm`, showing stopped-but-retained versus explicit removal.
 - [x] AC-7: Python regression test proving server-name resolution, Docker endpoint use, `search_on_init` metadata use, and no YAML loading.
-- [x] AC-8: Existing constructor/configuration regression tests and explicit `.env` interpolation evidence.
+- [x] AC-8: Existing constructor/configuration regression tests and Python API `.env` precedence evidence.
 - [x] AC-9: Installed metadata and Windows build evidence showing the Linux-only dependency is isolated.
 - [x] AC-10: Regression test output for missing Docker/unusable daemon, pull failure, duplicate name, invalid YAML/file, missing container, unresolved endpoint, and secret suppression.
 - [x] AC-11: Image-variable audit notes and repeatable Linux Docker regression coverage.
