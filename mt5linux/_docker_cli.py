@@ -187,7 +187,12 @@ class DockerCLI:
         else:
             cmd.extend(["-p", "6080"])
 
-        # VNC port is internal only, not typically exposed
+        # VNC port (container 5901) - expose on host for direct VNC access
+        # Auto-assign host port unless explicitly specified
+        if vnc_port and vnc_port != 5901:
+            cmd.extend(["-p", f"{vnc_port}:5901"])
+        else:
+            cmd.extend(["-p", "5901"])
 
         # Environment variables
         env_vars = [
@@ -239,7 +244,7 @@ class DockerCLI:
         print(f"  RPyC endpoint: localhost:{host_ports.get('18812', 'unknown')}")
         print(f"  noVNC endpoint: http://localhost:{host_ports.get('8080', 'unknown')}")
         print(f"  noVNC WebSocket: localhost:{host_ports.get('6080', 'unknown')}")
-        print(f"  VNC port (internal): {vnc_port}")
+        print(f"  VNC endpoint: localhost:{host_ports.get('5901', 'unknown')}")
         print("  Restart policy: unless-stopped")
         print(f"  search_on_init: {search_on_init}")
         return 0
@@ -325,6 +330,13 @@ class DockerCLI:
                 cmd.extend(["-p", f"{novnc_ws_port}:6080"])
             else:
                 cmd.extend(["-p", "6080"])
+            # VNC port (container 5901) - expose on host
+            # Auto-assign host port unless explicitly specified
+            vnc_port_val = resolved.get("vnc_port", 5901)
+            if vnc_port_val != 5901:
+                cmd.extend(["-p", f"{vnc_port_val}:5901"])
+            else:
+                cmd.extend(["-p", "5901"])
 
             # Environment
             env_vars = [
@@ -440,8 +452,7 @@ class DockerCLI:
             endpoints = self._get_endpoints(c)
             rpyc = str(endpoints["rpyc"]) if endpoints["rpyc"] else "-"
             novnc = str(endpoints["novnc"]) if endpoints["novnc"] else "-"
-            # VNC port is internal (5901), always show it
-            vnc = "5901"
+            vnc = str(endpoints["vnc"]) if endpoints["vnc"] else "-"
             status = c["status"].split(" ")[0]
             print(f"{c['name']:<20} {status:<15} {rpyc:<8} {novnc:<8} {vnc:<8}")
         return 0

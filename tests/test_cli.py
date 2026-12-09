@@ -95,7 +95,7 @@ class TestCLIArgumentParsing:
         for cmd in ["start", "stop", "restart", "rm"]:
             args = parser.parse_args([cmd, "my-container"])
             assert args.command == cmd
-            assert args.name == "my-container"
+            assert args.names == ["my-container"]
 
     def test_logs_parser(self):
         """Test logs subcommand parsing."""
@@ -105,6 +105,14 @@ class TestCLIArgumentParsing:
         assert args.name == "my-container"
         assert args.follow is True
         assert args.tail == 50
+
+    def test_lifecycle_parsers_multiple_names(self):
+        """Test lifecycle command parsers with multiple names."""
+        parser = _create_parser()
+        for cmd in ["start", "stop", "restart", "rm"]:
+            args = parser.parse_args([cmd, "container1", "container2", "container3"])
+            assert args.command == cmd
+            assert args.names == ["container1", "container2", "container3"]
 
 
 class TestYAMLValidation:

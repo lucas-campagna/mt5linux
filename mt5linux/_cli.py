@@ -122,21 +122,23 @@ def _create_parser() -> argparse.ArgumentParser:
 
     # Lifecycle commands
     for cmd_name, cmd_help in [
-        ("start", "Start a stopped managed container"),
-        ("stop", "Stop a running managed container"),
-        ("restart", "Restart a managed container"),
+        ("start", "Start stopped managed container(s)"),
+        ("stop", "Stop running managed container(s)"),
+        ("restart", "Restart managed container(s)"),
         ("logs", "Show logs from a managed container"),
-        ("rm", "Remove a managed container"),
+        ("rm", "Remove managed container(s)"),
     ]:
         cmd_parser = subparsers.add_parser(cmd_name, help=cmd_help)
-        cmd_parser.add_argument("name", help="Container name")
         if cmd_name == "logs":
+            cmd_parser.add_argument("name", help="Container name")
             cmd_parser.add_argument(
                 "-f", "--follow", action="store_true", help="Follow log output"
             )
             cmd_parser.add_argument(
                 "-n", "--tail", type=int, default=100, help="Number of lines to show"
             )
+        else:
+            cmd_parser.add_argument("names", nargs="+", help="Container name(s)")
 
     return parser
 
@@ -190,7 +192,12 @@ def main() -> int:
             method = getattr(cli, args.command)
             if args.command == "logs":
                 return method(args.name, follow=args.follow, tail=args.tail)
-            return method(args.name)
+            # start, stop, restart, rm accept multiple names
+            for name in args.names:
+                result = method(name)
+                if result != 0:
+                    return result
+            return 0
 
         else:
             parser.print_help()
