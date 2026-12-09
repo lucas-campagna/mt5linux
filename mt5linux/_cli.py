@@ -1,0 +1,207 @@
+"""Linux Docker CLI for MetaTrader 5 containers."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+from typing import Optional
+
+try:
+    import yaml
+except ImportError:
+    yaml = None
+
+from mt5linux._docker_cli import DockerCLI
+
+
+def _check_yaml_available() -> None:
+    """Check if PyYAML is available for YAML commands."""
+    if yaml is None:
+        sys.exit(
+            "Error: PyYAML is required for YAML commands. "
+            "Install with: pip install 'mt5linux[linux]'"
+        )
+
+
+def _create_parser() -> argparse.ArgumentParser:
+    """Create the CLI argument parser."""
+    parser = argparse.ArgumentParser(
+        prog="mt5linux",
+        description="Linux Docker CLI for MetaTrader 5 containers",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version="%(prog)s 1.1.1",
+    )
+
+    subparsers = parser.add_subparsers(dest="command", metavar="COMMAND")
+
+    # run command
+    run_parser = subparsers.add_parser(
+        "run", help="Create and start a managed MT5 container"
+    )
+    run_parser.add_argument(
+        "--name", help="Container name (default: auto-generated)"
+    )
+    run_parser.add_argument(
+        "--image", default="lprett/mt5linux:latest", help="Docker image to use"
+    )
+    run_parser.add_argument(
+        "--rpyc-port", type=int, help="Host RPyC port (default: auto-assigned)"
+    )
+    run_parser.add_argument(
+        "--novnc-port", type=int, help="Host noVNC port (default: auto-assigned)"
+    )
+    run_parser.add_argument(
+        "--vnc-port", type=int, default=5901, help="Container VNC port (default: 5901)"
+    )
+    run_parser.add_argument(
+        "--mt5-login", help="MT5 account login"
+    )
+    run_parser.add_argument(
+        "--mt5-password", help="MT5 account password"
+    )
+    run_parser.add_argument(
+        "--mt5-server", help="MT5 trade server"
+    )
+    run_parser.add_argument(
+        "--ui-password", help="UI (noVNC) password"
+    )
+    run_parser.add_argument(
+        "--ui-host", default="0.0.0.0", help="UI (noVNC) host (default: 0.0.0.0)"
+    )
+    run_parser.add_argument(
+        "--search-on-init",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Search for server on initialize (default: true)",
+    )
+    run_parser.add_argument(
+        "--no-pull", action="store_true", help="Skip pulling the image"
+    )
+
+    # compose up command
+    compose_up_parser = subparsers.add_parser(
+        "compose", help="Manage multi-server YAML compositions"
+    )
+    compose_subparsers = compose_up_parser.add_subparsers(
+        dest="compose_command", metavar="SUBCOMMAND"
+    )
+
+    up_parser = compose_subparsers.add_parser("up", help="Create and start servers from YAML")
+    up_parser.add_argument(
+        "-f", "--file", required=True, help="Path to YAML composition file"
+    )
+    up_parser.add_argument(
+        "--no-pull", action="store_true", help="Skip pulling images"
+    )
+
+    down_parser = compose_subparsers.add_parser(
+        "down", help="Stop and remove servers from YAML"
+    )
+    down_parser.add_argument(
+        "-f", "--file", required=True, help="Path to YAML composition file"
+    )
+
+    # list command
+    list_parser = subparsers.add_parser(
+        "list", help="List managed MT5 containers"
+    )
+    list_parser.add_argument(
+        "-a", "--all", action="store_true", help="Show all containers (including stopped)"
+    )
+
+    # inspect command
+    inspect_parser = subparsers.add_parser(
+        "inspect", help="Inspect a managed MT5 container"
+    )
+    inspect_parser.add_argument("name", help="Container name")
+
+    # Lifecycle commands
+    for cmd_name, cmd_help in [
+        ("start", "Start a stopped managed container"),
+        ("stop", "Stop a running managed container"),
+        ("restart", "Restart a managed container"),
+        ("logs", "Show logs from a managed container"),
+        ("rm", "Remove a managed container"),
+    ]:
+        cmd_parser = subparsers.add_parser(cmd_name, help=cmd_help)
+        cmd_parser.add_argument("name", help="Container name")
+        if cmd_name == "logs":
+            cmd_parser.add_argument(
+                "-f", "--follow", action="store_true", help="Follow log output"
+            )
+            cmd_parser.add_argument(
+                "-n", "--tail", type=int, default=100, help="Number of lines to show"
+            )
+
+    return parser
+
+
+def main() -> int:
+    """Main CLI entry point."""
+    parser = _create_parser()
+    args = parser.parse_args()
+
+    if args.command is None:
+        parser.print_help()
+        return 0
+
+    cli = DockerCLI()
+
+    try:
+        if args.command == "run":
+            return cli.run(
+                name=args.name,
+                image=args.image,
+                rpyc_port=args.rpyc_port,
+                novnc_port=args.novnc_port,
+                vnc_port=args.vnc_port,
+                mt5_login=args.mt5_login,
+                mt5_password=args.mt5_password,
+                mt5_server=args.mt5_server,
+                ui_password=args.ui_password,
+                ui_host=args.ui_host,
+                search_on_init=args.search_on_init,
+                pull=not args.no_pull,
+            )
+
+        elif args.command == "compose":
+            _check_yaml_available()
+            if args.compose_command == "up":
+                return cli.compose_up(args.file, pull=not args.no_pull)
+            elif args.compose_command == "down":
+                return cli.compose_down(args.file)
+            else:
+                parser.print_help()
+                return 1
+
+        elif args.command == "list":
+            return cli.list_containers(all=args.all)
+
+        elif args.command == "inspect":
+            return cli.inspect(args.name)
+
+        elif args.command in ("start", "stop", "restart", "logs", "rm"):
+            method = getattr(cli, args.command)
+            if args.command == "logs":
+                return method(args.name, follow=args.follow, tail=args.tail)
+            return method(args.name)
+
+        else:
+            parser.print_help()
+            return 1
+
+    except KeyboardInterrupt:
+        print("\nInterrupted", file=sys.stderr)
+        return 130
+    except Exception as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

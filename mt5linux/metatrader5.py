@@ -3,6 +3,7 @@ from pathlib import Path
 from dotenv import dotenv_values
 
 from mt5linux._container_manager import ContainerManager
+from mt5linux._docker_lookup import resolve_server_name
 
 _DEFAULTS = {
     "host": "localhost",
@@ -97,9 +98,14 @@ class MetaTrader5(object):
 
         Args:
             host: str
-                Host to connect to. Default = localhost
+                Host to connect to. Default = localhost.
+                If a managed container name is provided and port is not explicitly set,
+                the container's published RPyC port and search_on_init setting are
+                resolved automatically from Docker metadata.
             port: int
-                Port for RPyC connection. Default = 18812
+                Port for RPyC connection. Default = 18812.
+                When host is a managed container name, this is resolved automatically
+                unless explicitly provided.
             timeout: int
                 Sync request timeout. Default = 300
             engine: str
@@ -140,10 +146,27 @@ class MetaTrader5(object):
                 connect to an already-running server without starting a container.
                 Default = False
         """
+        # Check if host is a managed container name (server-name lookup)
+        # Only apply when host is provided but port is not explicitly set
+        resolved_host = host
+        resolved_port = port
+        resolved_search_on_init = search_on_init
+
+        if host is not None and port is None:
+            # Potential server-name lookup: host provided without explicit port
+            docker_info = resolve_server_name(host)
+            if docker_info is not None:
+                # Found a managed container with this name
+                resolved_host = docker_info["host"]
+                resolved_port = docker_info["port"]
+                # Use Docker metadata for search_on_init if not explicitly provided
+                if search_on_init is None:
+                    resolved_search_on_init = docker_info["search_on_init"]
+
         config = _resolve_config(
             {
-                "host": host,
-                "port": port,
+                "host": resolved_host,
+                "port": resolved_port,
                 "timeout": timeout,
                 "engine": engine,
                 "image_tag": image_tag,
@@ -154,7 +177,7 @@ class MetaTrader5(object):
                 "ui_password": ui_password,
                 "ui_host": ui_host,
                 "vnc_port": vnc_port,
-                "search_on_init": search_on_init,
+                "search_on_init": resolved_search_on_init,
                 "materialized": materialized,
                 "autostart": autostart,
             }

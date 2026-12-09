@@ -17,6 +17,9 @@ dependencies = [
     "rpyc>=6.0.0,<7",
 ]
 
+[project.scripts]
+mt5linux = "mt5linux.__main__:main"
+
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["mt5linux*"]
@@ -26,6 +29,7 @@ Homepage = "https://github.com/lucas-campagna/mt5linux"
 
 [project.optional-dependencies]
 dev = ["build", "twine", "pytest", "ruff"]
+linux = ["PyYAML>=6.0"]
 
 [tool.pytest.ini_options]
 markers = [
