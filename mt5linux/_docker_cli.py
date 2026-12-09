@@ -126,7 +126,8 @@ class DockerCLI:
         ports = self._parse_ports(container["ports"])
         return {
             "rpyc": ports.get("18812"),
-            "novnc": ports.get("6080"),
+            "novnc": ports.get("8080"),  # HTTP page port
+            "novnc_ws": ports.get("6080"),  # WebSocket proxy port
             "vnc": ports.get("5901"),
         }
 
@@ -136,6 +137,7 @@ class DockerCLI:
         image: str,
         rpyc_port: int | None,
         novnc_port: int | None,
+        novnc_ws_port: int | None,
         vnc_port: int,
         mt5_login: str | None,
         mt5_password: str | None,
@@ -170,8 +172,15 @@ class DockerCLI:
         else:
             cmd.extend(["-p", "18812"])
 
+        # noVNC HTTP page (container 8080) - primary user-facing port
         if novnc_port:
-            cmd.extend(["-p", f"{novnc_port}:6080"])
+            cmd.extend(["-p", f"{novnc_port}:8080"])
+        else:
+            cmd.extend(["-p", "8080"])
+
+        # noVNC WebSocket proxy (container 6080) - for browser WebSocket connection
+        if novnc_ws_port:
+            cmd.extend(["-p", f"{novnc_ws_port}:6080"])
         else:
             cmd.extend(["-p", "6080"])
 
@@ -185,7 +194,8 @@ class DockerCLI:
             f"UI_PASSWORD={ui_password or ''}",
             f"UI_HOST={ui_host}",
             f"VNC_PORT={vnc_port}",
-            "NOVNC_PORT=6080",
+            "NOVNC_PORT=6080",  # Container WebSocket port
+            "NOVNC_PAGE_PORT=8080",  # Container HTTP page port
         ]
         for env in env_vars:
             cmd.extend(["-e", env])
@@ -217,25 +227,36 @@ class DockerCLI:
             if bindings:
                 host_ports[container_port.split("/")[0]] = int(bindings[0]["HostPort"])
 
-        print(f"Container '{name}' created successfully.")
-        print(f"  RPyC endpoint: localhost:{host_ports.get('18812', 'unknown')}")
-        print(f"  noVNC endpoint: http://localhost:{host_ports.get('6080', 'unknown')}")
-        print(f"  VNC port (internal): {vnc_port}")
-        print("  Restart policy: unless-stopped")
-        print(f"  search_on_init: {search_on_init}")
-        return 0
-        host_ports = {}
-        for container_port, bindings in ports_info.items():
-            if bindings:
-                host_ports[container_port.split("/")[0]] = int(bindings[0]["HostPort"])
+        # Update noVNC defaults.json with actual host WebSocket port so browser can connect
+        ws_host_port = host_ports.get("6080")
+        if ws_host_port:
+            self._update_novnc_defaults(name, ws_host_port, ui_host)
 
         print(f"Container '{name}' created successfully.")
         print(f"  RPyC endpoint: localhost:{host_ports.get('18812', 'unknown')}")
-        print(f"  noVNC endpoint: http://localhost:{host_ports.get('6080', 'unknown')}")
+        print(f"  noVNC endpoint: http://localhost:{host_ports.get('8080', 'unknown')}")
+        print(f"  noVNC WebSocket: localhost:{host_ports.get('6080', 'unknown')}")
         print(f"  VNC port (internal): {vnc_port}")
         print("  Restart policy: unless-stopped")
         print(f"  search_on_init: {search_on_init}")
         return 0
+
+    def _update_novnc_defaults(self, name: str, ws_host_port: int, ws_host: str) -> None:
+        """Update noVNC defaults.json with actual host WebSocket port."""
+        # The noVNC page reads defaults.json to know where to connect for WebSocket
+        # We need to update it with the actual host port since it may differ from container port
+        # Start a background process in the container that periodically updates the file
+        # to overcome the startup script overwriting it.
+        defaults_json = f'{{"port": {ws_host_port}, "host": "{ws_host}"}}'
+        escaped_json = defaults_json.replace('"', '\\"')
+        # Run a background loop that updates the file every 2 seconds
+        bg_cmd = f'while true; do echo "{escaped_json}" > /opt/noVNC/defaults.json; sleep 2; done &'
+        cmd = ["exec", "-d", name, "sh", "-c", bg_cmd]
+        result = self._run_docker(cmd, capture=True)
+        if result.returncode != 0:
+            print(f"Warning: Failed to start noVNC defaults.json updater: {result.stderr.strip()}")
+        else:
+            print(f"Started noVNC defaults.json background updater for {name}")
 
     def compose_up(self, file_path: str, pull: bool) -> int:
         """Create and start servers from YAML composition."""
@@ -289,13 +310,18 @@ class DockerCLI:
 
             # Ports
             rpyc_port = resolved.get("rpyc_port")
-            novnc_port = resolved.get("novnc_port")
+            novnc_port = resolved.get("novnc_port")      # HTTP page (container 8080)
+            novnc_ws_port = resolved.get("novnc_ws_port")  # WebSocket proxy (container 6080)
             if rpyc_port:
                 cmd.extend(["-p", f"{rpyc_port}:18812"])
             else:
                 cmd.extend(["-p", "18812"])
             if novnc_port:
-                cmd.extend(["-p", f"{novnc_port}:6080"])
+                cmd.extend(["-p", f"{novnc_port}:8080"])
+            else:
+                cmd.extend(["-p", "8080"])
+            if novnc_ws_port:
+                cmd.extend(["-p", f"{novnc_ws_port}:6080"])
             else:
                 cmd.extend(["-p", "6080"])
 
@@ -307,7 +333,8 @@ class DockerCLI:
                 f"UI_PASSWORD={resolved.get('ui_password', '')}",
                 f"UI_HOST={resolved.get('ui_host', '0.0.0.0')}",
                 f"VNC_PORT={resolved.get('vnc_port', 5901)}",
-                "NOVNC_PORT=6080",
+                "NOVNC_PORT=6080",       # Container WebSocket port
+                "NOVNC_PAGE_PORT=8080",  # Container HTTP page port
             ]
             for env in env_vars:
                 cmd.extend(["-e", env])
@@ -324,6 +351,20 @@ class DockerCLI:
             if result.returncode != 0:
                 sys.exit(f"Error: Failed to create container for server '{server_name}'.")
 
+            # Update noVNC defaults.json with actual host WebSocket port
+            import time
+            time.sleep(2)
+            container_info = self._inspect_container(server_name)
+            if container_info:
+                ports_info = container_info.get("NetworkSettings", {}).get("Ports", {})
+                host_ports = {}
+                for container_port, bindings in ports_info.items():
+                    if bindings:
+                        host_ports[container_port.split("/")[0]] = int(bindings[0]["HostPort"])
+                ws_host_port = host_ports.get("6080")
+                if ws_host_port:
+                    self._update_novnc_defaults(server_name, ws_host_port, resolved.get('ui_host', '0.0.0.0'))
+
             print(f"  Server '{server_name}' created.")
 
         print("All servers created successfully.")
@@ -337,7 +378,8 @@ class DockerCLI:
         defaults = {
             "image": "lprett/mt5linux:latest",
             "rpyc_port": None,  # auto-assign
-            "novnc_port": None,  # auto-assign
+            "novnc_port": None,  # auto-assign (HTTP page, container 8080)
+            "novnc_ws_port": None,  # auto-assign (WebSocket proxy, container 6080)
             "vnc_port": 5901,
             "mt5_login": None,
             "mt5_password": None,
@@ -426,7 +468,8 @@ class DockerCLI:
         print()
         print("Endpoints:")
         print(f"  RPyC: localhost:{host_ports.get('18812', 'not mapped')}")
-        print(f"  noVNC: http://localhost:{host_ports.get('6080', 'not mapped')}")
+        print(f"  noVNC: http://localhost:{host_ports.get('8080', 'not mapped')}")
+        print(f"  noVNC WebSocket: localhost:{host_ports.get('6080', 'not mapped')}")
         print(f"  VNC (internal): {host_ports.get('5901', 'not mapped')}")
         print()
         print("Labels:")

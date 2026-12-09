@@ -44,18 +44,21 @@ class TestCLIIntegration:
                 "NetworkSettings": {
                     "Ports": {
                         "18812/tcp": [{"HostPort": "32768"}],
-                        "6080/tcp": [{"HostPort": "32769"}],
-                        "5901/tcp": [{"HostPort": "32770"}],
+                        "8080/tcp": [{"HostPort": "32769"}],
+                        "6080/tcp": [{"HostPort": "32770"}],
+                        "5901/tcp": [{"HostPort": "32771"}],
                     }
                 },
                 "Config": {"Labels": {"mt5linux.managed": "true"}},
-            })),
+            })),  # inspect for ports
+            MagicMock(returncode=0, stdout=""),  # exec -d for background updater
         ]
 
         result = cli.run(
             name="test-run", image="test:latest", rpyc_port=None, novnc_port=None,
-            vnc_port=5901, mt5_login=None, mt5_password=None, mt5_server=None,
-            ui_password=None, ui_host="0.0.0.0", search_on_init=True, pull=True
+            novnc_ws_port=None, vnc_port=5901, mt5_login=None, mt5_password=None,
+            mt5_server=None, ui_password=None, ui_host="0.0.0.0", search_on_init=True,
+            pull=True
         )
 
         assert result == 0
@@ -69,7 +72,12 @@ class TestCLIIntegration:
         assert "test-run" in args
         assert "-p" in args
         assert "18812" in args[args.index("-p") + 1]
-        assert "6080" in args[args.index("-p", args.index("-p") + 1) + 1]
+        # Check that both noVNC ports (8080 HTTP, 6080 WebSocket) are mapped
+        port_mappings = [args[i+1] for i, a in enumerate(args) if a == "-p"]
+        # When no host port is specified, Docker shows just the container port (e.g., "8080")
+        # When host port is specified, it shows "host_port:container_port" (e.g., "32769:8080")
+        assert any(p == "8080" or p.endswith(":8080") for p in port_mappings), f"HTTP page port 8080 should be mapped, got {port_mappings}"
+        assert any(p == "6080" or p.endswith(":6080") for p in port_mappings), f"WebSocket port 6080 should be mapped, got {port_mappings}"
 
     def test_run_duplicate_name_error(self, cli, mock_docker):
         """Test run command fails on duplicate name."""
@@ -78,8 +86,9 @@ class TestCLIIntegration:
         with pytest.raises(SystemExit) as exc:
             cli.run(
                 name="existing-name", image="test:latest", rpyc_port=None, novnc_port=None,
-                vnc_port=5901, mt5_login=None, mt5_password=None, mt5_server=None,
-                ui_password=None, ui_host="0.0.0.0", search_on_init=True, pull=True
+                novnc_ws_port=None, vnc_port=5901, mt5_login=None, mt5_password=None,
+                mt5_server=None, ui_password=None, ui_host="0.0.0.0", search_on_init=True,
+                pull=True
             )
         assert exc.value.code != 0
         assert "already exists" in str(exc.value)
@@ -94,8 +103,9 @@ class TestCLIIntegration:
         with pytest.raises(SystemExit) as exc:
             cli.run(
                 name="test-run", image="test:latest", rpyc_port=None, novnc_port=None,
-                vnc_port=5901, mt5_login=None, mt5_password=None, mt5_server=None,
-                ui_password=None, ui_host="0.0.0.0", search_on_init=True, pull=True
+                novnc_ws_port=None, vnc_port=5901, mt5_login=None, mt5_password=None,
+                mt5_server=None, ui_password=None, ui_host="0.0.0.0", search_on_init=True,
+                pull=True
             )
         assert exc.value.code != 0
         assert "Failed to pull image" in str(exc.value)
@@ -111,8 +121,9 @@ class TestCLIIntegration:
         with pytest.raises(SystemExit) as exc:
             cli.run(
                 name="test-run", image="test:latest", rpyc_port=None, novnc_port=None,
-                vnc_port=5901, mt5_login=None, mt5_password=None, mt5_server=None,
-                ui_password=None, ui_host="0.0.0.0", search_on_init=True, pull=True
+                novnc_ws_port=None, vnc_port=5901, mt5_login=None, mt5_password=None,
+                mt5_server=None, ui_password=None, ui_host="0.0.0.0", search_on_init=True,
+                pull=True
             )
         assert exc.value.code != 0
         assert "Failed to create container" in str(exc.value)
@@ -123,20 +134,26 @@ class TestCLIIntegration:
             MagicMock(returncode=0, stdout=""),  # ps -a check
             MagicMock(returncode=0, stdout="container-id\n"),  # run (no pull)
             MagicMock(returncode=0, stdout=json.dumps({
-                "NetworkSettings": {"Ports": {}},
+                "NetworkSettings": {
+                    "Ports": {
+                        "6080/tcp": [{"HostPort": "32768"}],
+                    }
+                },
                 "Config": {"Labels": {"mt5linux.managed": "true"}},
-            })),
+            })),  # inspect with WebSocket port
+            MagicMock(returncode=0, stdout=""),  # exec -d for background updater
         ]
 
         result = cli.run(
             name="test-run", image="test:latest", rpyc_port=None, novnc_port=None,
-            vnc_port=5901, mt5_login=None, mt5_password=None, mt5_server=None,
-            ui_password=None, ui_host="0.0.0.0", search_on_init=True, pull=False
+            novnc_ws_port=None, vnc_port=5901, mt5_login=None, mt5_password=None,
+            mt5_server=None, ui_password=None, ui_host="0.0.0.0", search_on_init=True,
+            pull=False
         )
 
         assert result == 0
-        # Should not have called pull: ps, run, inspect = 3 calls
-        assert mock_docker.call_count == 3
+        # Should not have called pull: ps, run, inspect, exec = 4 calls
+        assert mock_docker.call_count == 4
 
     def test_compose_up_happy_path(self, cli, mock_docker, tmp_path):
         """Test compose up happy path with multiple servers."""
@@ -150,18 +167,32 @@ servers:
     mt5_login: "67890"
 """)
 
-        # Mock sequence: pull for server1, run for server1, pull for server2, run for server2
+        # Mock sequence for each server: pull, run, inspect, exec -d
+        exec_response = MagicMock(returncode=0, stdout="")
+        inspect_response = MagicMock(returncode=0, stdout=json.dumps({
+            "NetworkSettings": {
+                "Ports": {
+                    "8080/tcp": [{"HostPort": "32768"}],
+                    "6080/tcp": [{"HostPort": "32769"}],
+                }
+            },
+            "Config": {"Labels": {"mt5linux.managed": "true"}},
+        }))
         mock_docker.side_effect = [
             MagicMock(returncode=0, stdout=""),  # pull server1
             MagicMock(returncode=0, stdout="container-id-1\n"),  # run server1
+            inspect_response,  # inspect server1
+            exec_response,  # exec -d server1
             MagicMock(returncode=0, stdout=""),  # pull server2
             MagicMock(returncode=0, stdout="container-id-2\n"),  # run server2
+            inspect_response,  # inspect server2
+            exec_response,  # exec -d server2
         ]
 
         result = cli.compose_up(str(yaml_file), pull=True)
 
         assert result == 0
-        assert mock_docker.call_count == 4
+        assert mock_docker.call_count == 8
 
     def test_compose_up_no_pull(self, cli, mock_docker, tmp_path):
         """Test compose up with --no-pull."""
@@ -171,14 +202,26 @@ servers:
   server1: {}
 """)
 
+        exec_response = MagicMock(returncode=0, stdout="")
+        inspect_response = MagicMock(returncode=0, stdout=json.dumps({
+            "NetworkSettings": {
+                "Ports": {
+                    "8080/tcp": [{"HostPort": "32768"}],
+                    "6080/tcp": [{"HostPort": "32769"}],
+                }
+            },
+            "Config": {"Labels": {"mt5linux.managed": "true"}},
+        }))
         mock_docker.side_effect = [
             MagicMock(returncode=0, stdout="container-id-1\n"),  # run only
+            inspect_response,  # inspect server1
+            exec_response,  # exec -d server1
         ]
 
         result = cli.compose_up(str(yaml_file), pull=False)
 
         assert result == 0
-        assert mock_docker.call_count == 1
+        assert mock_docker.call_count == 3
 
     def test_compose_down_happy_path(self, cli, mock_docker, tmp_path):
         """Test compose down happy path."""
@@ -366,8 +409,9 @@ class TestFailurePaths:
         with pytest.raises(SystemExit) as exc:
             cli.run(
                 name="existing-name", image="test:latest", rpyc_port=None, novnc_port=None,
-                vnc_port=5901, mt5_login=None, mt5_password=None, mt5_server=None,
-                ui_password=None, ui_host="0.0.0.0", search_on_init=True, pull=True
+                novnc_ws_port=None, vnc_port=5901, mt5_login=None, mt5_password=None,
+                mt5_server=None, ui_password=None, ui_host="0.0.0.0", search_on_init=True,
+                pull=True
             )
         assert exc.value.code != 0
         assert "already exists" in str(exc.value)
@@ -430,8 +474,9 @@ class TestFailurePaths:
 
         result = cli.run(
             name="test", image="test:latest", rpyc_port=None, novnc_port=None,
-            vnc_port=5901, mt5_login=None, mt5_password=None, mt5_server=None,
-            ui_password=None, ui_host="0.0.0.0", search_on_init=True, pull=True
+            novnc_ws_port=None, vnc_port=5901, mt5_login=None, mt5_password=None,
+            mt5_server=None, ui_password=None, ui_host="0.0.0.0", search_on_init=True,
+            pull=True
         )
 
         assert result == 0

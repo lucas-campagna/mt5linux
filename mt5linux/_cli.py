@@ -50,7 +50,10 @@ def _create_parser() -> argparse.ArgumentParser:
         "--rpyc-port", type=int, help="Host RPyC port (default: auto-assigned)"
     )
     run_parser.add_argument(
-        "--novnc-port", type=int, help="Host noVNC port (default: auto-assigned)"
+        "--novnc-port", type=int, help="Host noVNC HTTP page port (default: auto-assigned)"
+    )
+    run_parser.add_argument(
+        "--novnc-ws-port", type=int, help="Host noVNC WebSocket proxy port (default: auto-assigned)"
     )
     run_parser.add_argument(
         "--vnc-port", type=int, default=5901, help="Container VNC port (default: 5901)"
@@ -156,6 +159,7 @@ def main() -> int:
                 image=args.image,
                 rpyc_port=args.rpyc_port,
                 novnc_port=args.novnc_port,
+                novnc_ws_port=args.novnc_ws_port,
                 vnc_port=args.vnc_port,
                 mt5_login=args.mt5_login,
                 mt5_password=args.mt5_password,

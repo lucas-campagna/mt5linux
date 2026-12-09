@@ -278,8 +278,9 @@ class TestDockerCommandConstruction:
             }):
                 try:
                     cli.run(name="test", image="test:latest", rpyc_port=None, novnc_port=None,
-                           vnc_port=5901, mt5_login=None, mt5_password=None, mt5_server=None,
-                           ui_password=None, ui_host="0.0.0.0", search_on_init=True, pull=False)
+                           novnc_ws_port=None, vnc_port=5901, mt5_login=None, mt5_password=None,
+                           mt5_server=None, ui_password=None, ui_host="0.0.0.0", search_on_init=True,
+                           pull=False)
                 except SystemExit:
                     pass
                 # Check the run command was called with restart policy
@@ -297,8 +298,9 @@ class TestDockerCommandConstruction:
             }):
                 try:
                     cli.run(name="test", image="test:latest", rpyc_port=None, novnc_port=None,
-                           vnc_port=5901, mt5_login=None, mt5_password=None, mt5_server=None,
-                           ui_password=None, ui_host="0.0.0.0", search_on_init=True, pull=False)
+                           novnc_ws_port=None, vnc_port=5901, mt5_login=None, mt5_password=None,
+                           mt5_server=None, ui_password=None, ui_host="0.0.0.0", search_on_init=True,
+                           pull=False)
                 except SystemExit:
                     pass
                 call_args = mock_run.call_args[0][0]
@@ -316,8 +318,9 @@ class TestDockerCommandConstruction:
             }):
                 try:
                     cli.run(name="test", image="test:latest", rpyc_port=None, novnc_port=None,
-                           vnc_port=5901, mt5_login=None, mt5_password=None, mt5_server=None,
-                           ui_password=None, ui_host="0.0.0.0", search_on_init=True, pull=False)
+                           novnc_ws_port=None, vnc_port=5901, mt5_login=None, mt5_password=None,
+                           mt5_server=None, ui_password=None, ui_host="0.0.0.0", search_on_init=True,
+                           pull=False)
                 except SystemExit:
                     pass
                 call_args = mock_run.call_args[0][0]
@@ -404,12 +407,13 @@ class TestDockerInspectParsing:
     def test_get_endpoints(self, cli):
         """Test endpoint extraction from container info."""
         container = {
-            "ports": "0.0.0.0:32768->18812/tcp, 0.0.0.0:32769->6080/tcp, 0.0.0.0:32770->5901/tcp",
+            "ports": "0.0.0.0:32768->18812/tcp, 0.0.0.0:32769->8080/tcp, 0.0.0.0:32770->5901/tcp",
             "name": "test"
         }
         endpoints = cli._get_endpoints(container)
         assert endpoints["rpyc"] == 32768
-        assert endpoints["novnc"] == 32769
+        assert endpoints["novnc"] == 32769  # HTTP page port (8080)
+        assert endpoints["novnc_ws"] == None  # WebSocket port (6080) not in test data
         assert endpoints["vnc"] == 32770
 
 
