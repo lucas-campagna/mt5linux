@@ -42,21 +42,18 @@ class TestCLIArgumentParsing:
     def test_run_parser(self):
         """Test run subcommand parsing."""
         parser = _create_parser()
-        args = parser.parse_args(["run", "--name", "test", "--image", "custom:tag"])
+        args = parser.parse_args(["run", "--name", "test", "--tag", "custom"])
         assert args.command == "run"
         assert args.name == "test"
-        assert args.image == "custom:tag"
+        assert args.tag == "custom"
         assert args.rpyc_port is None
-        assert args.search_on_init is True
+        assert args.host == "0.0.0.0"
 
-    def test_run_search_on_init_flags(self):
-        """Test search-on-init boolean flags."""
+    def test_run_host_flag(self):
+        """Test --host flag."""
         parser = _create_parser()
-        args = parser.parse_args(["run", "--no-search-on-init"])
-        assert args.search_on_init is False
-
-        args = parser.parse_args(["run", "--search-on-init"])
-        assert args.search_on_init is True
+        args = parser.parse_args(["run", "--host", "127.0.0.1"])
+        assert args.host == "127.0.0.1"
 
     def test_compose_up_parser(self):
         """Test compose up subcommand parsing."""
@@ -87,7 +84,8 @@ class TestCLIArgumentParsing:
         parser = _create_parser()
         args = parser.parse_args(["inspect", "my-container"])
         assert args.command == "inspect"
-        assert args.name == "my-container"
+        assert args.names == ["my-container"]
+        assert args.all is False
 
     def test_lifecycle_parsers(self):
         """Test lifecycle command parsers."""
@@ -96,6 +94,7 @@ class TestCLIArgumentParsing:
             args = parser.parse_args([cmd, "my-container"])
             assert args.command == cmd
             assert args.names == ["my-container"]
+            assert args.all is False
 
     def test_logs_parser(self):
         """Test logs subcommand parsing."""
@@ -113,6 +112,14 @@ class TestCLIArgumentParsing:
             args = parser.parse_args([cmd, "container1", "container2", "container3"])
             assert args.command == cmd
             assert args.names == ["container1", "container2", "container3"]
+
+    def test_lifecycle_parsers_all_flag(self):
+        """Test lifecycle command parsers with --all."""
+        parser = _create_parser()
+        for cmd in ["start", "stop", "restart", "rm", "inspect"]:
+            args = parser.parse_args([cmd, "--all"])
+            assert args.command == cmd
+            assert args.all is True
 
 
 class TestYAMLValidation:
@@ -210,9 +217,9 @@ class TestEnvPrecedence:
             env_values = {}
             resolved = cli._resolve_compose_params(params, env_values, "test")
             assert resolved["mt5_login"] is None
-            assert resolved["image"] == "lprett/mt5linux:latest"
-            assert resolved["vnc_port"] == 5901
-            assert resolved["search_on_init"] is True
+            assert resolved["tag"] == "latest"
+            assert resolved["vnc_port"] is None
+            assert resolved["host"] == "0.0.0.0"
         finally:
             os.chdir(old_cwd)
 
@@ -279,60 +286,79 @@ class TestDockerCommandConstruction:
     def test_run_command_has_restart_policy(self, cli):
         """Test run command includes --restart unless-stopped."""
         with patch.object(cli, "_run_docker") as mock_run:
-            mock_run.return_value = MagicMock(returncode=0, stdout="")
+            mock_run.return_value = MagicMock(returncode=0, stdout="abc123\n")
             with patch.object(cli, "_inspect_container", return_value={
+                "Name": "/test",
                 "NetworkSettings": {"Ports": {}},
                 "Config": {"Labels": {"mt5linux.managed": "true"}}
             }):
                 try:
-                    cli.run(name="test", image="test:latest", rpyc_port=None, novnc_port=None,
-                           novnc_ws_port=None, vnc_port=5901, mt5_login=None, mt5_password=None,
-                           mt5_server=None, ui_password=None, ui_host="0.0.0.0", search_on_init=True,
+                    cli.run(name="test", tag="latest", rpyc_port=None, novnc_port=None,
+                           novnc_ws_port=None, vnc_port=None, mt5_login=None, mt5_password=None,
+                           mt5_server=None, ui_password=None, host="0.0.0.0",
                            pull=False)
                 except SystemExit:
                     pass
-                # Check the run command was called with restart policy
-                call_args = mock_run.call_args[0][0]
-                assert "--restart" in call_args
-                assert "unless-stopped" in call_args
+                run_call = None
+                for call in mock_run.call_args_list:
+                    args = call[0][0] if call[0] else []
+                    if "run" in args and "-d" in args:
+                        run_call = args
+                        break
+                assert run_call is not None
+                assert "--restart" in run_call
+                assert "unless-stopped" in run_call
 
     def test_run_command_has_managed_labels(self, cli):
         """Test run command includes managed labels."""
         with patch.object(cli, "_run_docker") as mock_run:
-            mock_run.return_value = MagicMock(returncode=0, stdout="")
+            mock_run.return_value = MagicMock(returncode=0, stdout="abc123\n")
             with patch.object(cli, "_inspect_container", return_value={
+                "Name": "/test",
                 "NetworkSettings": {"Ports": {}},
                 "Config": {"Labels": {"mt5linux.managed": "true"}}
             }):
                 try:
-                    cli.run(name="test", image="test:latest", rpyc_port=None, novnc_port=None,
-                           novnc_ws_port=None, vnc_port=5901, mt5_login=None, mt5_password=None,
-                           mt5_server=None, ui_password=None, ui_host="0.0.0.0", search_on_init=True,
+                    cli.run(name="test", tag="latest", rpyc_port=None, novnc_port=None,
+                           novnc_ws_port=None, vnc_port=None, mt5_login=None, mt5_password=None,
+                           mt5_server=None, ui_password=None, host="0.0.0.0",
                            pull=False)
                 except SystemExit:
                     pass
-                call_args = mock_run.call_args[0][0]
-                assert "-l" in call_args
-                labels_idx = call_args.index("-l")
-                assert "mt5linux.managed=true" in call_args[labels_idx + 1]
+                run_call = None
+                for call in mock_run.call_args_list:
+                    args = call[0][0] if call[0] else []
+                    if "run" in args and "-d" in args:
+                        run_call = args
+                        break
+                assert run_call is not None
+                assert "-l" in run_call
+                assert "mt5linux.managed=true" in run_call
 
     def test_run_command_no_rm_flag(self, cli):
         """Test run command does NOT include --rm flag."""
         with patch.object(cli, "_run_docker") as mock_run:
-            mock_run.return_value = MagicMock(returncode=0, stdout="")
+            mock_run.return_value = MagicMock(returncode=0, stdout="abc123\n")
             with patch.object(cli, "_inspect_container", return_value={
+                "Name": "/test",
                 "NetworkSettings": {"Ports": {}},
                 "Config": {"Labels": {"mt5linux.managed": "true"}}
             }):
                 try:
-                    cli.run(name="test", image="test:latest", rpyc_port=None, novnc_port=None,
-                           novnc_ws_port=None, vnc_port=5901, mt5_login=None, mt5_password=None,
-                           mt5_server=None, ui_password=None, ui_host="0.0.0.0", search_on_init=True,
+                    cli.run(name="test", tag="latest", rpyc_port=None, novnc_port=None,
+                           novnc_ws_port=None, vnc_port=None, mt5_login=None, mt5_password=None,
+                           mt5_server=None, ui_password=None, host="0.0.0.0",
                            pull=False)
                 except SystemExit:
                     pass
-                call_args = mock_run.call_args[0][0]
-                assert "--rm" not in call_args
+                run_call = None
+                for call in mock_run.call_args_list:
+                    args = call[0][0] if call[0] else []
+                    if "run" in args and "-d" in args:
+                        run_call = args
+                        break
+                assert run_call is not None
+                assert "--rm" not in run_call
 
 
 class TestSecretSuppression:

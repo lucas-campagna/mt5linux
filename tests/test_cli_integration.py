@@ -41,6 +41,7 @@ class TestCLIIntegration:
             MagicMock(returncode=0, stdout=""),  # pull
             MagicMock(returncode=0, stdout="container-id\n"),  # run
             MagicMock(returncode=0, stdout=json.dumps({
+                "Name": "/test-run",
                 "NetworkSettings": {
                     "Ports": {
                         "18812/tcp": [{"HostPort": "32768"}],
@@ -55,9 +56,9 @@ class TestCLIIntegration:
         ]
 
         result = cli.run(
-            name="test-run", image="test:latest", rpyc_port=None, novnc_port=None,
-            novnc_ws_port=None, vnc_port=5901, mt5_login=None, mt5_password=None,
-            mt5_server=None, ui_password=None, ui_host="0.0.0.0", search_on_init=True,
+            name="test-run", tag="latest", rpyc_port=None, novnc_port=None,
+            novnc_ws_port=None, vnc_port=None, mt5_login=None, mt5_password=None,
+            mt5_server=None, ui_password=None, host="0.0.0.0",
             pull=True
         )
 
@@ -85,9 +86,9 @@ class TestCLIIntegration:
 
         with pytest.raises(SystemExit) as exc:
             cli.run(
-                name="existing-name", image="test:latest", rpyc_port=None, novnc_port=None,
-                novnc_ws_port=None, vnc_port=5901, mt5_login=None, mt5_password=None,
-                mt5_server=None, ui_password=None, ui_host="0.0.0.0", search_on_init=True,
+                name="existing-name", tag="latest", rpyc_port=None, novnc_port=None,
+                novnc_ws_port=None, vnc_port=None, mt5_login=None, mt5_password=None,
+                mt5_server=None, ui_password=None, host="0.0.0.0",
                 pull=True
             )
         assert exc.value.code != 0
@@ -102,9 +103,9 @@ class TestCLIIntegration:
 
         with pytest.raises(SystemExit) as exc:
             cli.run(
-                name="test-run", image="test:latest", rpyc_port=None, novnc_port=None,
-                novnc_ws_port=None, vnc_port=5901, mt5_login=None, mt5_password=None,
-                mt5_server=None, ui_password=None, ui_host="0.0.0.0", search_on_init=True,
+                name="test-run", tag="latest", rpyc_port=None, novnc_port=None,
+                novnc_ws_port=None, vnc_port=None, mt5_login=None, mt5_password=None,
+                mt5_server=None, ui_password=None, host="0.0.0.0",
                 pull=True
             )
         assert exc.value.code != 0
@@ -120,9 +121,9 @@ class TestCLIIntegration:
 
         with pytest.raises(SystemExit) as exc:
             cli.run(
-                name="test-run", image="test:latest", rpyc_port=None, novnc_port=None,
-                novnc_ws_port=None, vnc_port=5901, mt5_login=None, mt5_password=None,
-                mt5_server=None, ui_password=None, ui_host="0.0.0.0", search_on_init=True,
+                name="test-run", tag="latest", rpyc_port=None, novnc_port=None,
+                novnc_ws_port=None, vnc_port=None, mt5_login=None, mt5_password=None,
+                mt5_server=None, ui_password=None, host="0.0.0.0",
                 pull=True
             )
         assert exc.value.code != 0
@@ -134,6 +135,7 @@ class TestCLIIntegration:
             MagicMock(returncode=0, stdout=""),  # ps -a check
             MagicMock(returncode=0, stdout="container-id\n"),  # run (no pull)
             MagicMock(returncode=0, stdout=json.dumps({
+                "Name": "/test-run",
                 "NetworkSettings": {
                     "Ports": {
                         "6080/tcp": [{"HostPort": "32768"}],
@@ -145,9 +147,9 @@ class TestCLIIntegration:
         ]
 
         result = cli.run(
-            name="test-run", image="test:latest", rpyc_port=None, novnc_port=None,
-            novnc_ws_port=None, vnc_port=5901, mt5_login=None, mt5_password=None,
-            mt5_server=None, ui_password=None, ui_host="0.0.0.0", search_on_init=True,
+            name="test-run", tag="latest", rpyc_port=None, novnc_port=None,
+            novnc_ws_port=None, vnc_port=None, mt5_login=None, mt5_password=None,
+            mt5_server=None, ui_password=None, host="0.0.0.0",
             pull=False
         )
 
@@ -410,9 +412,9 @@ class TestFailurePaths:
 
         with pytest.raises(SystemExit) as exc:
             cli.run(
-                name="existing-name", image="test:latest", rpyc_port=None, novnc_port=None,
-                novnc_ws_port=None, vnc_port=5901, mt5_login=None, mt5_password=None,
-                mt5_server=None, ui_password=None, ui_host="0.0.0.0", search_on_init=True,
+                name="existing-name", tag="latest", rpyc_port=None, novnc_port=None,
+                novnc_ws_port=None, vnc_port=None, mt5_login=None, mt5_password=None,
+                mt5_server=None, ui_password=None, host="0.0.0.0",
                 pull=True
             )
         assert exc.value.code != 0
@@ -469,15 +471,16 @@ class TestFailurePaths:
             MagicMock(returncode=0, stdout=""),  # pull
             MagicMock(returncode=0, stdout="container-id\n"),  # run
             MagicMock(returncode=0, stdout=json.dumps({
+                "Name": "/test",
                 "NetworkSettings": {"Ports": {}},  # No ports!
                 "Config": {"Labels": {"mt5linux.managed": "true"}},
             })),
         ]
 
         result = cli.run(
-            name="test", image="test:latest", rpyc_port=None, novnc_port=None,
-            novnc_ws_port=None, vnc_port=5901, mt5_login=None, mt5_password=None,
-            mt5_server=None, ui_password=None, ui_host="0.0.0.0", search_on_init=True,
+            name="test", tag="latest", rpyc_port=None, novnc_port=None,
+            novnc_ws_port=None, vnc_port=None, mt5_login=None, mt5_password=None,
+            mt5_server=None, ui_password=None, host="0.0.0.0",
             pull=True
         )
 

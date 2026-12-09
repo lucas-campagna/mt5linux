@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import secrets
 import subprocess
 import sys
 from pathlib import Path
@@ -48,13 +47,13 @@ class DockerCLI:
         """Run a docker command."""
         cmd = ["docker"] + args
         if silent:
-            # Use DEVNULL to completely suppress output (including Docker's direct console writes)
-            return subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True, check=check)
+            # Suppress terminal output but keep captured stdout/stderr for callers.
+            return subprocess.run(cmd, capture_output=True, text=True, check=check)
         return subprocess.run(cmd, capture_output=capture, text=True, check=check)
 
-    def _generate_name(self) -> str:
-        """Generate a unique container name."""
-        return f"mt5linux-{secrets.token_hex(4)}"
+    def managed_container_names(self, all_containers: bool = False) -> list[str]:
+        """Return managed container names."""
+        return [c["name"] for c in self._get_managed_containers(all_containers=all_containers)]
 
     def _get_managed_containers(self, all_containers: bool = False) -> list[dict]:
         """Get all managed MT5 containers."""
@@ -137,37 +136,38 @@ class DockerCLI:
     def run(
         self,
         name: str | None,
-        image: str,
+        tag: str,
         rpyc_port: int | None,
         novnc_port: int | None,
         novnc_ws_port: int | None,
-        vnc_port: int,
+        vnc_port: int | None,
         mt5_login: str | None,
         mt5_password: str | None,
         mt5_server: str | None,
         ui_password: str | None,
-        ui_host: str,
-        search_on_init: bool,
+        host: str,
         pull: bool,
     ) -> int:
         """Create and start a managed MT5 container."""
-        if name is None:
-            name = self._generate_name()
+        image = f"lprett/mt5linux:{tag}"
 
         # Check for duplicate name
-        existing = self._run_docker(["ps", "-a", "--format", "{{.Names}}", "--filter", f"name={name}"])
-        if existing.stdout.strip():
-            sys.exit(f"Error: Container '{name}' already exists.")
+        if name is not None:
+            existing = self._run_docker(["ps", "-a", "--format", "{{.Names}}", "--filter", f"name=^{name}$"])
+            names = [n for n in existing.stdout.strip().split("\n") if n]
+            if name in names:
+                sys.exit(f"Error: Container '{name}' already exists.")
 
         # Pull image if needed
         if pull:
-            print(f"Pulling image '{image}'...")
             result = self._run_docker(["pull", image], capture=True, silent=True)
             if result.returncode != 0:
                 sys.exit(f"Error: Failed to pull image '{image}': {result.stderr.strip()}")
 
         # Build docker run command
-        cmd = ["run", "-d", "--restart", "unless-stopped", "--name", name]
+        cmd = ["run", "-d", "--restart", "unless-stopped"]
+        if name:
+            cmd.extend(["--name", name])
 
         # Port mappings
         if rpyc_port:
@@ -189,10 +189,13 @@ class DockerCLI:
 
         # VNC port (container 5901) - expose on host for direct VNC access
         # Auto-assign host port unless explicitly specified
-        if vnc_port and vnc_port != 5901:
+        if vnc_port is not None:
             cmd.extend(["-p", f"{vnc_port}:5901"])
         else:
             cmd.extend(["-p", "5901"])
+
+        # search_on_init is always true when all credentials are provided
+        search_on_init = bool(mt5_login and mt5_password and mt5_server)
 
         # Environment variables
         env_vars = [
@@ -200,33 +203,35 @@ class DockerCLI:
             f"MT5_PASSWORD={mt5_password or ''}",
             f"MT5_SERVER={mt5_server or ''}",
             f"UI_PASSWORD={ui_password or ''}",
-            f"UI_HOST={ui_host}",
-            f"VNC_PORT={vnc_port}",
+            f"UI_HOST={host}",
+            "VNC_PORT=5901",
             "NOVNC_PORT=6080",  # Container WebSocket port
             "NOVNC_PAGE_PORT=8080",  # Container HTTP page port
         ]
         for env in env_vars:
             cmd.extend(["-e", env])
 
-        # Labels
+        # Labels (server-name label is added after container creation when name is known)
         cmd.extend(["-l", MANAGED_LABEL])
-        cmd.extend(["-l", f"{SERVER_NAME_LABEL}={name}"])
         cmd.extend(["-l", f"{SEARCH_ON_INIT_LABEL}={str(search_on_init).lower()}"])
 
         cmd.append(image)
 
-        print(f"Creating container '{name}'...")
+        print("Creating container...")
         result = self._run_docker(cmd, capture=True, silent=True)
         if result.returncode != 0:
             sys.exit(f"Error: Failed to create container: {result.stderr.strip()}")
 
-        # Wait a moment and inspect to get actual port mappings
+        container_id = result.stdout.strip()
+        # Resolve actual container name (Docker-generated when --name not provided)
+        inspect_name = name or container_id
         import time
         time.sleep(2)
 
-        container_info = self._inspect_container(name)
+        container_info = self._inspect_container(inspect_name)
         if not container_info:
             sys.exit("Error: Container created but cannot inspect.")
+        actual_name = container_info.get("Name", "").lstrip("/") or inspect_name
 
         # Re-parse ports from inspect format
         ports_info = container_info.get("NetworkSettings", {}).get("Ports", {})
@@ -235,18 +240,18 @@ class DockerCLI:
             if bindings:
                 host_ports[container_port.split("/")[0]] = int(bindings[0]["HostPort"])
 
+
         # Update noVNC defaults.json with actual host WebSocket port so browser can connect
         ws_host_port = host_ports.get("6080")
         if ws_host_port:
-            self._update_novnc_defaults(name, ws_host_port, ui_host)
+            self._update_novnc_defaults(actual_name, ws_host_port, host)
 
-        print(f"Container '{name}' created successfully.")
+        print(f"Container '{actual_name}' created successfully.")
         print(f"  RPyC endpoint: localhost:{host_ports.get('18812', 'unknown')}")
         print(f"  noVNC endpoint: http://localhost:{host_ports.get('8080', 'unknown')}")
         print(f"  noVNC WebSocket: localhost:{host_ports.get('6080', 'unknown')}")
         print(f"  VNC endpoint: localhost:{host_ports.get('5901', 'unknown')}")
         print("  Restart policy: unless-stopped")
-        print(f"  search_on_init: {search_on_init}")
         return 0
 
     def _update_novnc_defaults(self, name: str, ws_host_port: int, ws_host: str) -> None:
@@ -303,10 +308,17 @@ class DockerCLI:
             # 3. Generated/defaults
             resolved = self._resolve_compose_params(params, env_values, server_name)
 
-            # Pull image if needed
-            image = resolved.get("image", "lprett/mt5linux:latest")
+            # Pull image if needed (only lprett/mt5linux allowed; tag selectable)
+            image = resolved.get("image")
+            if image:
+                prefix = "lprett/mt5linux:"
+                if not isinstance(image, str) or not image.startswith(prefix):
+                    sys.exit(f"Error: Only lprett/mt5linux images are allowed for server '{server_name}'. Use 'tag' instead.")
+                tag = image[len(prefix):]
+            else:
+                tag = str(resolved.get("tag", "latest"))
+            image = f"lprett/mt5linux:{tag}"
             if pull:
-                print(f"  Pulling image '{image}'...")
                 result = self._run_docker(["pull", image], capture=True, silent=True)
                 if result.returncode != 0:
                     sys.exit(f"Error: Failed to pull image '{image}' for server '{server_name}': {result.stderr.strip()}")
@@ -318,6 +330,7 @@ class DockerCLI:
             rpyc_port = resolved.get("rpyc_port")
             novnc_port = resolved.get("novnc_port")      # HTTP page (container 8080)
             novnc_ws_port = resolved.get("novnc_ws_port")  # WebSocket proxy (container 6080)
+            vnc_port_val = resolved.get("vnc_port")
             if rpyc_port:
                 cmd.extend(["-p", f"{rpyc_port}:18812"])
             else:
@@ -331,21 +344,25 @@ class DockerCLI:
             else:
                 cmd.extend(["-p", "6080"])
             # VNC port (container 5901) - expose on host
-            # Auto-assign host port unless explicitly specified
-            vnc_port_val = resolved.get("vnc_port", 5901)
-            if vnc_port_val != 5901:
+            if vnc_port_val is not None:
                 cmd.extend(["-p", f"{vnc_port_val}:5901"])
             else:
                 cmd.extend(["-p", "5901"])
 
+            host = resolved.get("host", resolved.get("ui_host", "0.0.0.0"))
+            mt5_login = resolved.get("mt5_login", "")
+            mt5_password = resolved.get("mt5_password", "")
+            mt5_server = resolved.get("mt5_server", "")
+            search_on_init = bool(mt5_login and mt5_password and mt5_server)
+
             # Environment
             env_vars = [
-                f"MT5_LOGIN={resolved.get('mt5_login', '')}",
-                f"MT5_PASSWORD={resolved.get('mt5_password', '')}",
-                f"MT5_SERVER={resolved.get('mt5_server', '')}",
+                f"MT5_LOGIN={mt5_login}",
+                f"MT5_PASSWORD={mt5_password}",
+                f"MT5_SERVER={mt5_server}",
                 f"UI_PASSWORD={resolved.get('ui_password', '')}",
-                f"UI_HOST={resolved.get('ui_host', '0.0.0.0')}",
-                f"VNC_PORT={resolved.get('vnc_port', 5901)}",
+                f"UI_HOST={host}",
+                "VNC_PORT=5901",
                 "NOVNC_PORT=6080",       # Container WebSocket port
                 "NOVNC_PAGE_PORT=8080",  # Container HTTP page port
             ]
@@ -353,7 +370,6 @@ class DockerCLI:
                 cmd.extend(["-e", env])
 
             # Labels
-            search_on_init = resolved.get("search_on_init", True)
             cmd.extend(["-l", MANAGED_LABEL])
             cmd.extend(["-l", f"{SERVER_NAME_LABEL}={server_name}"])
             cmd.extend(["-l", f"{SEARCH_ON_INIT_LABEL}={str(search_on_init).lower()}"])
@@ -376,7 +392,7 @@ class DockerCLI:
                         host_ports[container_port.split("/")[0]] = int(bindings[0]["HostPort"])
                 ws_host_port = host_ports.get("6080")
                 if ws_host_port:
-                    self._update_novnc_defaults(server_name, ws_host_port, resolved.get('ui_host', '0.0.0.0'))
+                    self._update_novnc_defaults(server_name, ws_host_port, resolved.get('host', resolved.get('ui_host', '0.0.0.0')))
 
             print(f"  Server '{server_name}' created.")
 
@@ -389,17 +405,17 @@ class DockerCLI:
         """Resolve compose parameters with precedence."""
         # Default values matching MetaTrader5.__init__
         defaults = {
-            "image": "lprett/mt5linux:latest",
+            "tag": "latest",
             "rpyc_port": None,  # auto-assign
             "novnc_port": None,  # auto-assign (HTTP page, container 8080)
             "novnc_ws_port": None,  # auto-assign (WebSocket proxy, container 6080)
-            "vnc_port": 5901,
+            "vnc_port": None,  # auto-assign
             "mt5_login": None,
             "mt5_password": None,
             "mt5_server": None,
             "ui_password": None,
+            "host": "0.0.0.0",
             "ui_host": "0.0.0.0",
-            "search_on_init": True,
         }
 
         resolved = {}
@@ -483,7 +499,7 @@ class DockerCLI:
         print(f"  RPyC: localhost:{host_ports.get('18812', 'not mapped')}")
         print(f"  noVNC: http://localhost:{host_ports.get('8080', 'not mapped')}")
         print(f"  noVNC WebSocket: localhost:{host_ports.get('6080', 'not mapped')}")
-        print("  VNC (internal): 5901")
+        print(f"  VNC: localhost:{host_ports.get('5901', 'not mapped')}")
         print()
         print("Labels:")
         for k, v in labels.items():

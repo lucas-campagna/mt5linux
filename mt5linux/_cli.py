@@ -41,10 +41,10 @@ def _create_parser() -> argparse.ArgumentParser:
         "run", help="Create and start a managed MT5 container"
     )
     run_parser.add_argument(
-        "--name", help="Container name (default: auto-generated)"
+        "--name", help="Container name (default: Docker-generated name)"
     )
     run_parser.add_argument(
-        "--image", default="lprett/mt5linux:latest", help="Docker image to use"
+        "--tag", default="latest", help="Image tag for lprett/mt5linux (default: latest)"
     )
     run_parser.add_argument(
         "--rpyc-port", type=int, help="Host RPyC port (default: auto-assigned)"
@@ -56,7 +56,7 @@ def _create_parser() -> argparse.ArgumentParser:
         "--novnc-ws-port", type=int, help="Host noVNC WebSocket proxy port (default: auto-assigned)"
     )
     run_parser.add_argument(
-        "--vnc-port", type=int, default=5901, help="Container VNC port (default: 5901)"
+        "--vnc-port", type=int, default=None, help="Host VNC port (default: auto-assigned)"
     )
     run_parser.add_argument(
         "--mt5-login", help="MT5 account login"
@@ -71,13 +71,7 @@ def _create_parser() -> argparse.ArgumentParser:
         "--ui-password", help="UI (noVNC) password"
     )
     run_parser.add_argument(
-        "--ui-host", default="0.0.0.0", help="UI (noVNC) host (default: 0.0.0.0)"
-    )
-    run_parser.add_argument(
-        "--search-on-init",
-        action=argparse.BooleanOptionalAction,
-        default=True,
-        help="Search for server on initialize (default: true)",
+        "--host", default="0.0.0.0", help="Host/interface for UI and WebSocket (default: 0.0.0.0)"
     )
     run_parser.add_argument(
         "--no-pull", action="store_true", help="Skip pulling the image"
@@ -116,9 +110,12 @@ def _create_parser() -> argparse.ArgumentParser:
 
     # inspect command
     inspect_parser = subparsers.add_parser(
-        "inspect", help="Inspect a managed MT5 container"
+        "inspect", help="Inspect managed MT5 container(s)"
     )
-    inspect_parser.add_argument("name", help="Container name")
+    inspect_parser.add_argument("names", nargs="*", help="Container name(s)")
+    inspect_parser.add_argument(
+        "-a", "--all", action="store_true", help="Inspect all managed containers"
+    )
 
     # Lifecycle commands
     for cmd_name, cmd_help in [
@@ -138,7 +135,10 @@ def _create_parser() -> argparse.ArgumentParser:
                 "-n", "--tail", type=int, default=100, help="Number of lines to show"
             )
         else:
-            cmd_parser.add_argument("names", nargs="+", help="Container name(s)")
+            cmd_parser.add_argument("names", nargs="*", help="Container name(s)")
+            cmd_parser.add_argument(
+                "-a", "--all", action="store_true", help="Apply to all managed containers"
+            )
 
     return parser
 
@@ -158,7 +158,7 @@ def main() -> int:
         if args.command == "run":
             return cli.run(
                 name=args.name,
-                image=args.image,
+                tag=args.tag,
                 rpyc_port=args.rpyc_port,
                 novnc_port=args.novnc_port,
                 novnc_ws_port=args.novnc_ws_port,
@@ -167,8 +167,7 @@ def main() -> int:
                 mt5_password=args.mt5_password,
                 mt5_server=args.mt5_server,
                 ui_password=args.ui_password,
-                ui_host=args.ui_host,
-                search_on_init=args.search_on_init,
+                host=args.host,
                 pull=not args.no_pull,
             )
 
@@ -186,14 +185,35 @@ def main() -> int:
             return cli.list_containers(all=args.all)
 
         elif args.command == "inspect":
-            return cli.inspect(args.name)
+            names = list(args.names)
+            if args.all:
+                names = cli.managed_container_names(all_containers=True)
+            if not names:
+                print("Error: provide container name(s) or --all", file=sys.stderr)
+                return 1
+            for i, name in enumerate(names):
+                if i:
+                    print()
+                result = cli.inspect(name)
+                if result != 0:
+                    return result
+            return 0
 
         elif args.command in ("start", "stop", "restart", "logs", "rm"):
             method = getattr(cli, args.command)
             if args.command == "logs":
                 return method(args.name, follow=args.follow, tail=args.tail)
-            # start, stop, restart, rm accept multiple names
-            for name in args.names:
+            names = list(args.names)
+            if args.all:
+                include_all = args.command in ("rm",)
+                names = cli.managed_container_names(all_containers=include_all)
+                # For start --all, include stopped containers too.
+                if args.command == "start":
+                    names = cli.managed_container_names(all_containers=True)
+            if not names:
+                print("Error: provide container name(s) or --all", file=sys.stderr)
+                return 1
+            for name in names:
                 result = method(name)
                 if result != 0:
                     return result
