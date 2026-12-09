@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import json
 import subprocess
-from typing import Optional
-
 
 MANAGED_LABEL = "mt5linux.managed=true"
 SERVER_NAME_LABEL = "mt5linux.server-name"
@@ -24,7 +22,7 @@ def _is_docker_available() -> bool:
     return shutil.which("docker") is not None
 
 
-def resolve_server_name(server_name: str) -> Optional[dict]:
+def resolve_server_name(server_name: str) -> dict | None:
     """
     Resolve a server name to connection parameters via Docker metadata.
 

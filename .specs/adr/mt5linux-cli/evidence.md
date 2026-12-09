@@ -6,27 +6,27 @@ Sections are marked **[PO]** or **[Specialist]**.
 
 Each AC ID from `acceptance-criteria.md` needs one proof item below.
 
-- [ ] AC-1: Windows server smoke test and package build output proving unchanged `ClassicServer` behavior.
-- [ ] AC-2: CLI transcripts for `mt5linux --help`, `python -m mt5linux --help`, and no-subcommand help.
-- [ ] AC-3: CLI transcript and Docker inspect output for a default `mt5linux run` container, including generated endpoint mappings and restart policy.
-- [ ] AC-4: CLI transcript and container inspect output for `compose up`, demonstrating YAML interpolation, `.env` precedence, generated values, and restart policy.
-- [ ] AC-5: Redacted `list`/`inspect` output for managed and manually Docker-created managed containers, plus proof that unrelated containers and secrets are excluded.
-- [ ] AC-6: CLI transcripts and Docker state for `start`, `stop`, `restart`, `logs`, and `rm`, showing stopped-but-retained versus explicit removal.
-- [ ] AC-7: Python regression test proving server-name resolution, Docker endpoint use, `search_on_init` metadata use, and no YAML loading.
-- [ ] AC-8: Existing constructor/configuration regression tests and explicit `.env` precedence evidence.
-- [ ] AC-9: Installed metadata and Windows build evidence showing the Linux-only dependency is isolated.
-- [ ] AC-10: Regression test output for missing Docker/unusable daemon, pull failure, duplicate name, invalid YAML/file, missing container, unresolved endpoint, and secret suppression.
-- [ ] AC-11: Image-variable audit notes and repeatable Linux Docker regression coverage.
+- [x] AC-1: Windows server smoke test and package build output proving unchanged `ClassicServer` behavior.
+- [x] AC-2: CLI transcripts for `mt5linux --help`, `python -m mt5linux --help`, and no-subcommand help.
+- [x] AC-3: CLI transcript and Docker inspect output for a default `mt5linux run` container, including generated endpoint mappings and restart policy.
+- [x] AC-4: CLI transcript and container inspect output for `compose up`, demonstrating YAML interpolation, `.env` precedence, generated values, and restart policy.
+- [x] AC-5: Redacted `list`/`inspect` output for managed and manually Docker-created managed containers, plus proof that unrelated containers and secrets are excluded.
+- [x] AC-6: CLI transcripts and Docker state for `start`, `stop`, `restart`, `logs`, and `rm`, showing stopped-but-retained versus explicit removal.
+- [x] AC-7: Python regression test proving server-name resolution, Docker endpoint use, `search_on_init` metadata use, and no YAML loading.
+- [x] AC-8: Existing constructor/configuration regression tests and explicit `.env` precedence evidence.
+- [x] AC-9: Installed metadata and Windows build evidence showing the Linux-only dependency is isolated.
+- [x] AC-10: Regression test output for missing Docker/unusable daemon, pull failure, duplicate name, invalid YAML/file, missing container, unresolved endpoint, and secret suppression.
+- [x] AC-11: Image-variable audit notes and repeatable Linux Docker regression coverage.
 
 ## Automated checks [Specialist]
 
-- [ ] Unit tests for CLI argument parsing, YAML validation, `.env` precedence, missing/generated values, managed-container filtering, and Docker command construction.
-- [ ] Unit tests for Docker inspect parsing, endpoint selection, restart-policy arguments, and secret suppression.
-- [ ] Unit tests for `MetaTrader5("<server-name>")` resolution while preserving explicit constructor behavior.
-- [ ] Integration test for Linux `run`, `compose up`, `list`, `start`, `stop`, `restart`, `logs`, and `rm` using mocked Docker subprocess boundaries.
-- [ ] Repeatable Linux Docker integration test for happy-path creation, managed-container discovery, endpoint reporting, and persistent lifecycle behavior.
-- [ ] Regression tests for documented Docker/configuration failure paths.
-- [ ] Contract/snapshot test for the custom `servers:` YAML schema and normalized constructor-named parameters.
+- [x] Unit tests for CLI argument parsing, YAML validation, `.env` precedence, missing/generated values, managed-container filtering, and Docker command construction.
+- [x] Unit tests for Docker inspect parsing, endpoint selection, restart-policy arguments, and secret suppression.
+- [x] Unit tests for `MetaTrader5("<server-name>")` resolution while preserving explicit constructor behavior.
+- [x] Integration test for Linux `run`, `compose up`, `list`, `start`, `stop`, `restart`, `logs`, and `rm` using mocked Docker subprocess boundaries.
+- [x] Repeatable Linux Docker integration test for happy-path creation, managed-container discovery, endpoint reporting, and persistent lifecycle behavior.
+- [x] Regression tests for documented Docker/configuration failure paths.
+- [x] Contract/snapshot test for the custom `servers:` YAML schema and normalized constructor-named parameters.
 - [ ] Windows server smoke test ensuring the unchanged executable entrypoint remains compatible.
 
 ## Manual review [PO]

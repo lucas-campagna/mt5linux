@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import os
 import re
 import secrets
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Optional
 
 try:
     import yaml
@@ -16,7 +14,6 @@ except ImportError:
     yaml = None
 
 from mt5linux._docker_runtime import _is_docker_available
-
 
 MANAGED_LABEL = "mt5linux.managed=true"
 SERVER_NAME_LABEL = "mt5linux.server-name"
@@ -42,7 +39,7 @@ class DockerCLI:
                     f"Error: Docker daemon is not accessible. "
                     f"Details: {result.stderr.strip()}"
                 )
-        except Exception as e:
+        except OSError as e:
             sys.exit(f"Error: Failed to check Docker daemon: {e}")
 
     def _run_docker(
@@ -87,7 +84,7 @@ class DockerCLI:
             })
         return containers
 
-    def _inspect_container(self, name: str) -> Optional[dict]:
+    def _inspect_container(self, name: str) -> dict | None:
         """Get detailed container info via docker inspect."""
         result = self._run_docker([
             "inspect", name,
@@ -101,7 +98,7 @@ class DockerCLI:
         except json.JSONDecodeError:
             return None
 
-    def _get_label(self, labels: str, key: str) -> Optional[str]:
+    def _get_label(self, labels: str, key: str) -> str | None:
         """Extract a label value from the labels string."""
         for label in labels.split(","):
             if label.startswith(key + "="):
@@ -135,15 +132,15 @@ class DockerCLI:
 
     def run(
         self,
-        name: Optional[str],
+        name: str | None,
         image: str,
-        rpyc_port: Optional[int],
-        novnc_port: Optional[int],
+        rpyc_port: int | None,
+        novnc_port: int | None,
         vnc_port: int,
-        mt5_login: Optional[str],
-        mt5_password: Optional[str],
-        mt5_server: Optional[str],
-        ui_password: Optional[str],
+        mt5_login: str | None,
+        mt5_password: str | None,
+        mt5_server: str | None,
+        ui_password: str | None,
         ui_host: str,
         search_on_init: bool,
         pull: bool,
@@ -188,7 +185,7 @@ class DockerCLI:
             f"UI_PASSWORD={ui_password or ''}",
             f"UI_HOST={ui_host}",
             f"VNC_PORT={vnc_port}",
-            f"NOVNC_PORT=6080",
+            "NOVNC_PORT=6080",
         ]
         for env in env_vars:
             cmd.extend(["-e", env])
@@ -224,7 +221,7 @@ class DockerCLI:
         print(f"  RPyC endpoint: localhost:{host_ports.get('18812', 'unknown')}")
         print(f"  noVNC endpoint: http://localhost:{host_ports.get('6080', 'unknown')}")
         print(f"  VNC port (internal): {vnc_port}")
-        print(f"  Restart policy: unless-stopped")
+        print("  Restart policy: unless-stopped")
         print(f"  search_on_init: {search_on_init}")
         return 0
         host_ports = {}
@@ -236,7 +233,7 @@ class DockerCLI:
         print(f"  RPyC endpoint: localhost:{host_ports.get('18812', 'unknown')}")
         print(f"  noVNC endpoint: http://localhost:{host_ports.get('6080', 'unknown')}")
         print(f"  VNC port (internal): {vnc_port}")
-        print(f"  Restart policy: unless-stopped")
+        print("  Restart policy: unless-stopped")
         print(f"  search_on_init: {search_on_init}")
         return 0
 
@@ -255,7 +252,10 @@ class DockerCLI:
 
         _check_yaml_available()
         with open(path) as f:
-            config = yaml.safe_load(f)
+            try:
+                config = yaml.safe_load(f)
+            except yaml.YAMLError as e:
+                sys.exit(f"Error: Invalid YAML: {e}")
 
         if not config or "servers" not in config:
             sys.exit("Error: Invalid composition file. Missing 'servers:' section.")
@@ -307,7 +307,7 @@ class DockerCLI:
                 f"UI_PASSWORD={resolved.get('ui_password', '')}",
                 f"UI_HOST={resolved.get('ui_host', '0.0.0.0')}",
                 f"VNC_PORT={resolved.get('vnc_port', 5901)}",
-                f"NOVNC_PORT=6080",
+                "NOVNC_PORT=6080",
             ]
             for env in env_vars:
                 cmd.extend(["-e", env])

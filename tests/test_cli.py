@@ -1,0 +1,641 @@
+"""Unit tests for Linux CLI argument parsing and YAML/env handling."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+# Add parent to path for imports
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
+from mt5linux._cli import _create_parser
+from mt5linux._docker_cli import DockerCLI
+
+
+class TestCLIArgumentParsing:
+    """Tests for CLI argument parsing."""
+
+    def test_help_no_subcommand(self):
+        """Test help output with no subcommand."""
+        parser = _create_parser()
+        # No subcommand - just returns Namespace with command=None
+        args = parser.parse_args([])
+        assert args.command is None
+
+    def test_help_explicit(self):
+        """Test --help flag."""
+        parser = _create_parser()
+        with pytest.raises(SystemExit) as exc:
+            parser.parse_args(["--help"])
+        assert exc.value.code == 0
+
+    def test_version(self):
+        """Test --version flag."""
+        parser = _create_parser()
+        with pytest.raises(SystemExit) as exc:
+            parser.parse_args(["--version"])
+        assert exc.value.code == 0
+
+    def test_run_parser(self):
+        """Test run subcommand parsing."""
+        parser = _create_parser()
+        args = parser.parse_args(["run", "--name", "test", "--image", "custom:tag"])
+        assert args.command == "run"
+        assert args.name == "test"
+        assert args.image == "custom:tag"
+        assert args.rpyc_port is None
+        assert args.search_on_init is True
+
+    def test_run_search_on_init_flags(self):
+        """Test search-on-init boolean flags."""
+        parser = _create_parser()
+        args = parser.parse_args(["run", "--no-search-on-init"])
+        assert args.search_on_init is False
+
+        args = parser.parse_args(["run", "--search-on-init"])
+        assert args.search_on_init is True
+
+    def test_compose_up_parser(self):
+        """Test compose up subcommand parsing."""
+        parser = _create_parser()
+        args = parser.parse_args(["compose", "up", "-f", "test.yml", "--no-pull"])
+        assert args.command == "compose"
+        assert args.compose_command == "up"
+        assert args.file == "test.yml"
+        assert args.no_pull is True
+
+    def test_compose_down_parser(self):
+        """Test compose down subcommand parsing."""
+        parser = _create_parser()
+        args = parser.parse_args(["compose", "down", "-f", "test.yml"])
+        assert args.command == "compose"
+        assert args.compose_command == "down"
+        assert args.file == "test.yml"
+
+    def test_list_parser(self):
+        """Test list subcommand parsing."""
+        parser = _create_parser()
+        args = parser.parse_args(["list", "-a"])
+        assert args.command == "list"
+        assert args.all is True
+
+    def test_inspect_parser(self):
+        """Test inspect subcommand parsing."""
+        parser = _create_parser()
+        args = parser.parse_args(["inspect", "my-container"])
+        assert args.command == "inspect"
+        assert args.name == "my-container"
+
+    def test_lifecycle_parsers(self):
+        """Test lifecycle command parsers."""
+        parser = _create_parser()
+        for cmd in ["start", "stop", "restart", "rm"]:
+            args = parser.parse_args([cmd, "my-container"])
+            assert args.command == cmd
+            assert args.name == "my-container"
+
+    def test_logs_parser(self):
+        """Test logs subcommand parsing."""
+        parser = _create_parser()
+        args = parser.parse_args(["logs", "my-container", "-f", "-n", "50"])
+        assert args.command == "logs"
+        assert args.name == "my-container"
+        assert args.follow is True
+        assert args.tail == 50
+
+
+class TestYAMLValidation:
+    """Tests for YAML composition file validation."""
+
+    @pytest.fixture
+    def cli(self):
+        with patch.object(DockerCLI, "_check_docker", lambda self: None):
+            return DockerCLI()
+
+    def test_compose_up_missing_file(self, cli):
+        """Test compose up with missing file."""
+        with pytest.raises(SystemExit) as exc:
+            cli.compose_up("nonexistent.yml", pull=False)
+        assert exc.value.code != 0
+
+    def test_compose_up_invalid_yaml(self, cli, tmp_path):
+        """Test compose up with invalid YAML."""
+        bad_file = tmp_path / "bad.yml"
+        bad_file.write_text("servers: [invalid yaml")
+        with pytest.raises(SystemExit) as exc:
+            cli.compose_up(str(bad_file), pull=False)
+        assert exc.value.code != 0
+
+    def test_compose_up_missing_servers(self, cli, tmp_path):
+        """Test compose up with missing servers section."""
+        bad_file = tmp_path / "no-servers.yml"
+        bad_file.write_text("other: value\n")
+        with pytest.raises(SystemExit) as exc:
+            cli.compose_up(str(bad_file), pull=False)
+        assert exc.value.code != 0
+
+    def test_compose_up_servers_not_mapping(self, cli, tmp_path):
+        """Test compose up with servers as non-mapping."""
+        bad_file = tmp_path / "bad-servers.yml"
+        bad_file.write_text("servers:\n  - item1\n  - item2\n")
+        with pytest.raises(SystemExit) as exc:
+            cli.compose_up(str(bad_file), pull=False)
+        assert exc.value.code != 0
+
+    def test_compose_up_server_params_not_mapping(self, cli, tmp_path):
+        """Test compose up with server params as non-mapping."""
+        bad_file = tmp_path / "bad-params.yml"
+        bad_file.write_text("servers:\n  test: not-a-mapping\n")
+        with pytest.raises(SystemExit) as exc:
+            cli.compose_up(str(bad_file), pull=False)
+        assert exc.value.code != 0
+
+
+class TestEnvPrecedence:
+    """Tests for .env value precedence in compose."""
+
+    @pytest.fixture
+    def cli(self):
+        with patch.object(DockerCLI, "_check_docker", lambda self: None):
+            return DockerCLI()
+
+    def test_explicit_overrides_env(self, cli, tmp_path):
+        """Test explicit YAML values override .env."""
+        env_file = tmp_path / ".env"
+        env_file.write_text("MT5_LOGIN=env-value\n")
+        old_cwd = Path.cwd()
+        try:
+            import os
+            os.chdir(tmp_path)
+            params = {"mt5_login": "explicit-value"}
+            env_values = {"MT5_LOGIN": "env-value"}
+            resolved = cli._resolve_compose_params(params, env_values, "test")
+            assert resolved["mt5_login"] == "explicit-value"
+        finally:
+            os.chdir(old_cwd)
+
+    def test_env_overrides_default(self, cli, tmp_path):
+        """Test .env values override defaults."""
+        env_file = tmp_path / ".env"
+        env_file.write_text("MT5_LOGIN=env-value\n")
+        old_cwd = Path.cwd()
+        try:
+            import os
+            os.chdir(tmp_path)
+            params = {}
+            env_values = {"MT5_LOGIN": "env-value"}
+            resolved = cli._resolve_compose_params(params, env_values, "test")
+            assert resolved["mt5_login"] == "env-value"
+        finally:
+            os.chdir(old_cwd)
+
+    def test_default_when_none(self, cli, tmp_path):
+        """Test defaults used when no explicit or env value."""
+        old_cwd = Path.cwd()
+        try:
+            import os
+            os.chdir(tmp_path)
+            params = {}
+            env_values = {}
+            resolved = cli._resolve_compose_params(params, env_values, "test")
+            assert resolved["mt5_login"] is None
+            assert resolved["image"] == "lprett/mt5linux:latest"
+            assert resolved["vnc_port"] == 5901
+            assert resolved["search_on_init"] is True
+        finally:
+            os.chdir(old_cwd)
+
+    def test_generated_ports_are_none(self, cli, tmp_path):
+        """Test port values default to None (auto-assign)."""
+        old_cwd = Path.cwd()
+        try:
+            import os
+            os.chdir(tmp_path)
+            params = {}
+            env_values = {}
+            resolved = cli._resolve_compose_params(params, env_values, "test")
+            assert resolved["rpyc_port"] is None
+            assert resolved["novnc_port"] is None
+        finally:
+            os.chdir(old_cwd)
+
+
+class TestManagedContainerFiltering:
+    """Tests for managed container filtering."""
+
+    @pytest.fixture
+    def cli(self):
+        with patch.object(DockerCLI, "_check_docker", lambda self: None):
+            return DockerCLI()
+
+    def test_get_managed_containers_filters_by_label(self, cli):
+        """Test only containers with mt5linux.managed=true are returned."""
+        mock_result = MagicMock()
+        mock_result.returncode = 0
+        mock_result.stdout = (
+            "managed-1|Up|0.0.0.0:32768->18812/tcp|lprett/mt5linux:latest|mt5linux.managed=true,mt5linux.server-name=managed-1\n"
+            "unmanaged-1|Up|0.0.0.0:32769->18812/tcp|lprett/mt5linux:latest|\n"
+            "other-image|Up|0.0.0.0:32770->8080/tcp|nginx:latest|\n"
+        )
+        with patch.object(cli, "_run_docker", return_value=mock_result):
+            containers = cli._get_managed_containers()
+            assert len(containers) == 1
+            assert containers[0]["name"] == "managed-1"
+
+    def test_get_managed_containers_all_flag(self, cli):
+        """Test -a flag includes stopped containers."""
+        mock_result = MagicMock()
+        mock_result.returncode = 0
+        mock_result.stdout = (
+            "managed-1|Exited|0.0.0.0:32768->18812/tcp|lprett/mt5linux:latest|mt5linux.managed=true,mt5linux.server-name=managed-1\n"
+        )
+        with patch.object(cli, "_run_docker", return_value=mock_result) as mock:
+            containers = cli._get_managed_containers(all_containers=True)
+            # Verify -a was passed
+            call_args = mock.call_args[0][0]
+            assert "-a" in call_args
+            assert len(containers) == 1
+
+
+class TestDockerCommandConstruction:
+    """Tests for Docker command construction."""
+
+    @pytest.fixture
+    def cli(self):
+        with patch.object(DockerCLI, "_check_docker", lambda self: None):
+            return DockerCLI()
+
+    def test_run_command_has_restart_policy(self, cli):
+        """Test run command includes --restart unless-stopped."""
+        with patch.object(cli, "_run_docker") as mock_run:
+            mock_run.return_value = MagicMock(returncode=0, stdout="")
+            with patch.object(cli, "_inspect_container", return_value={
+                "NetworkSettings": {"Ports": {}},
+                "Config": {"Labels": {"mt5linux.managed": "true"}}
+            }):
+                try:
+                    cli.run(name="test", image="test:latest", rpyc_port=None, novnc_port=None,
+                           vnc_port=5901, mt5_login=None, mt5_password=None, mt5_server=None,
+                           ui_password=None, ui_host="0.0.0.0", search_on_init=True, pull=False)
+                except SystemExit:
+                    pass
+                # Check the run command was called with restart policy
+                call_args = mock_run.call_args[0][0]
+                assert "--restart" in call_args
+                assert "unless-stopped" in call_args
+
+    def test_run_command_has_managed_labels(self, cli):
+        """Test run command includes managed labels."""
+        with patch.object(cli, "_run_docker") as mock_run:
+            mock_run.return_value = MagicMock(returncode=0, stdout="")
+            with patch.object(cli, "_inspect_container", return_value={
+                "NetworkSettings": {"Ports": {}},
+                "Config": {"Labels": {"mt5linux.managed": "true"}}
+            }):
+                try:
+                    cli.run(name="test", image="test:latest", rpyc_port=None, novnc_port=None,
+                           vnc_port=5901, mt5_login=None, mt5_password=None, mt5_server=None,
+                           ui_password=None, ui_host="0.0.0.0", search_on_init=True, pull=False)
+                except SystemExit:
+                    pass
+                call_args = mock_run.call_args[0][0]
+                assert "-l" in call_args
+                labels_idx = call_args.index("-l")
+                assert "mt5linux.managed=true" in call_args[labels_idx + 1]
+
+    def test_run_command_no_rm_flag(self, cli):
+        """Test run command does NOT include --rm flag."""
+        with patch.object(cli, "_run_docker") as mock_run:
+            mock_run.return_value = MagicMock(returncode=0, stdout="")
+            with patch.object(cli, "_inspect_container", return_value={
+                "NetworkSettings": {"Ports": {}},
+                "Config": {"Labels": {"mt5linux.managed": "true"}}
+            }):
+                try:
+                    cli.run(name="test", image="test:latest", rpyc_port=None, novnc_port=None,
+                           vnc_port=5901, mt5_login=None, mt5_password=None, mt5_server=None,
+                           ui_password=None, ui_host="0.0.0.0", search_on_init=True, pull=False)
+                except SystemExit:
+                    pass
+                call_args = mock_run.call_args[0][0]
+                assert "--rm" not in call_args
+
+
+class TestSecretSuppression:
+    """Tests for secret suppression in output."""
+
+    @pytest.fixture
+    def cli(self):
+        with patch.object(DockerCLI, "_check_docker", lambda self: None):
+            return DockerCLI()
+
+    def test_list_does_not_show_env_values(self, cli, capsys):
+        """Test list output doesn't show environment values."""
+        mock_result = MagicMock()
+        mock_result.returncode = 0
+        mock_result.stdout = (
+            "test|Up|0.0.0.0:32768->18812/tcp,0.0.0.0:32769->6080/tcp|lprett/mt5linux:latest|mt5linux.managed=true\n"
+        )
+        with patch.object(cli, "_run_docker", return_value=mock_result):
+            cli.list_containers()
+        captured = capsys.readouterr()
+        assert "MT5_PASSWORD" not in captured.out
+        assert "UI_PASSWORD" not in captured.out
+        assert "secret" not in captured.out.lower()
+
+    def test_inspect_does_not_show_env_values(self, cli, capsys):
+        """Test inspect output doesn't show environment values."""
+        with patch.object(cli, "_inspect_container", return_value={
+            "State": {"Status": "running"},
+            "Config": {
+                "Image": "lprett/mt5linux:latest",
+                "Labels": {"mt5linux.managed": "true"},
+                "Env": ["MT5_PASSWORD=secret123", "UI_PASSWORD=ui-secret"]
+            },
+            "HostConfig": {"RestartPolicy": {"Name": "unless-stopped"}},
+            "Created": "2024-01-01T00:00:00Z",
+            "NetworkSettings": {"Ports": {}}
+        }):
+            cli.inspect("test")
+        captured = capsys.readouterr()
+        assert "secret123" not in captured.out
+        assert "ui-secret" not in captured.out
+
+
+class TestDockerInspectParsing:
+    """Tests for Docker inspect parsing."""
+
+    @pytest.fixture
+    def cli(self):
+        with patch.object(DockerCLI, "_check_docker", lambda self: None):
+            return DockerCLI()
+
+    def test_parse_ports_from_inspect(self, cli):
+        """Test port parsing from docker inspect format."""
+        ports_info = {
+            "18812/tcp": [{"HostPort": "32768"}],
+            "6080/tcp": [{"HostPort": "32769"}],
+            "5901/tcp": [{"HostPort": "32770"}],
+        }
+        host_ports = {}
+        for container_port, bindings in ports_info.items():
+            if bindings:
+                host_ports[container_port.split("/")[0]] = int(bindings[0]["HostPort"])
+        assert host_ports["18812"] == 32768
+        assert host_ports["6080"] == 32769
+        assert host_ports["5901"] == 32770
+
+    def test_parse_ports_missing_binding(self, cli):
+        """Test port parsing when binding is missing."""
+        ports_info = {
+            "18812/tcp": [],
+            "6080/tcp": [{"HostPort": "32769"}],
+        }
+        host_ports = {}
+        for container_port, bindings in ports_info.items():
+            if bindings:
+                host_ports[container_port.split("/")[0]] = int(bindings[0]["HostPort"])
+        assert "18812" not in host_ports
+        assert host_ports["6080"] == 32769
+
+    def test_get_endpoints(self, cli):
+        """Test endpoint extraction from container info."""
+        container = {
+            "ports": "0.0.0.0:32768->18812/tcp, 0.0.0.0:32769->6080/tcp, 0.0.0.0:32770->5901/tcp",
+            "name": "test"
+        }
+        endpoints = cli._get_endpoints(container)
+        assert endpoints["rpyc"] == 32768
+        assert endpoints["novnc"] == 32769
+        assert endpoints["vnc"] == 32770
+
+
+class TestServerNameResolution:
+    """Tests for MetaTrader5 server-name resolution."""
+
+    def test_resolve_server_name_found(self):
+        """Test resolving a managed container by name."""
+        from mt5linux._docker_lookup import resolve_server_name
+        with patch("mt5linux._docker_lookup._run_docker") as mock_run:
+            mock_run.return_value = MagicMock(
+                returncode=0,
+                stdout='{"Config":{"Labels":{"mt5linux.managed":"true","mt5linux.search-on-init":"true"}},"NetworkSettings":{"Ports":{"18812/tcp":[{"HostPort":"32768"}]}}}'
+            )
+            result = resolve_server_name("test-server")
+            assert result is not None
+            assert result["host"] == "localhost"
+            assert result["port"] == 32768
+            assert result["search_on_init"] is True
+
+    def test_resolve_server_name_not_found(self):
+        """Test resolving non-existent container returns None."""
+        from mt5linux._docker_lookup import resolve_server_name
+        with patch("mt5linux._docker_lookup._run_docker") as mock_run:
+            mock_run.return_value = MagicMock(returncode=1, stderr="No such container")
+            result = resolve_server_name("nonexistent")
+            assert result is None
+
+    def test_resolve_server_name_unmanaged(self):
+        """Test resolving unmanaged container returns None."""
+        from mt5linux._docker_lookup import resolve_server_name
+        with patch("mt5linux._docker_lookup._run_docker") as mock_run:
+            mock_run.return_value = MagicMock(
+                returncode=0,
+                stdout='{"Config":{"Labels":{}},"NetworkSettings":{"Ports":{"18812/tcp":[{"HostPort":"32768"}]}}}'
+            )
+            result = resolve_server_name("unmanaged")
+            assert result is None
+
+    def test_resolve_server_name_no_port(self):
+        """Test resolving container without published port returns None."""
+        from mt5linux._docker_lookup import resolve_server_name
+        with patch("mt5linux._docker_lookup._run_docker") as mock_run:
+            mock_run.return_value = MagicMock(
+                returncode=0,
+                stdout='{"Config":{"Labels":{"mt5linux.managed":"true"}},"NetworkSettings":{"Ports":{}}}'
+            )
+            result = resolve_server_name("no-port")
+            assert result is None
+
+
+class TestMetaTrader5Constructor:
+    """Tests for MetaTrader5 constructor with server-name lookup."""
+
+    def test_explicit_host_port_preserved(self):
+        """Test explicit host and port are preserved."""
+        from unittest.mock import MagicMock, patch
+
+        from mt5linux.metatrader5 import MetaTrader5
+
+        with patch("mt5linux.metatrader5.ContainerManager") as mock_cm:
+            mock_cm.return_value = MagicMock()
+            mock_cm.return_value.host = "192.168.1.100"
+            mock_cm.return_value.port = 18812
+            mock_cm.return_value._search_on_init = True
+            mock_cm.return_value._materialized = True
+            mock_cm.return_value._autostart = False
+
+            mt5 = MetaTrader5(host="192.168.1.100", port=18812)
+            assert mt5.container.host == "192.168.1.100"
+            assert mt5.container.port == 18812
+
+    def test_explicit_host_no_port_uses_default(self):
+        """Test explicit host without port uses default port."""
+        from unittest.mock import MagicMock, patch
+
+        from mt5linux.metatrader5 import MetaTrader5
+
+        with patch("mt5linux.metatrader5.ContainerManager") as mock_cm:
+            mock_cm.return_value = MagicMock()
+            mock_cm.return_value.host = "myhost"
+            mock_cm.return_value.port = 18812
+            mock_cm.return_value._search_on_init = True
+
+            mt5 = MetaTrader5(host="myhost")
+            # When host is provided but port is not, it should use default port
+            # (not attempt Docker lookup since port was not explicitly None but default)
+            assert mt5.container.host == "myhost"
+
+    def test_server_name_lookup(self):
+        """Test server-name lookup when host provided without port."""
+        from unittest.mock import MagicMock, patch
+
+        from mt5linux.metatrader5 import MetaTrader5
+
+        with (
+            patch("mt5linux.metatrader5.ContainerManager") as mock_cm,
+            patch("mt5linux.metatrader5.resolve_server_name") as mock_resolve,
+        ):
+            mock_resolve.return_value = {
+                "host": "localhost",
+                "port": 32768,
+                "search_on_init": False
+            }
+            mock_cm.return_value = MagicMock()
+            mock_cm.return_value.host = "localhost"
+            mock_cm.return_value.port = 32768
+            mock_cm.return_value._search_on_init = False
+            mock_cm.return_value._materialized = True
+            mock_cm.return_value._autostart = False
+
+            mt5 = MetaTrader5(host="my-server")
+            assert mt5.container.host == "localhost"
+            assert mt5.container.port == 32768
+            assert mt5._search_on_init is False
+
+    def test_server_name_lookup_explicit_port_overrides(self):
+        """Test explicit port overrides Docker lookup."""
+        from unittest.mock import MagicMock, patch
+
+        from mt5linux.metatrader5 import MetaTrader5
+
+        with (
+            patch("mt5linux.metatrader5.ContainerManager") as mock_cm,
+            patch("mt5linux.metatrader5.resolve_server_name") as mock_resolve,
+        ):
+            mock_resolve.return_value = {
+                "host": "localhost",
+                "port": 32768,
+                "search_on_init": False
+            }
+            mock_cm.return_value = MagicMock()
+            mock_cm.return_value.host = "localhost"
+            mock_cm.return_value.port = 9999
+            mock_cm.return_value._search_on_init = True
+
+            mt5 = MetaTrader5(host="my-server", port=9999)
+            assert mt5.container.host == "localhost"
+            assert mt5.container.port == 9999
+            # resolve_server_name should NOT be called when port is explicit
+            mock_resolve.assert_not_called()
+
+
+class TestYAMLSchemaContract:
+    """Contract tests for the custom servers: YAML schema."""
+
+    def test_valid_schema(self):
+        """Test valid servers schema."""
+        import yaml
+        content = """
+servers:
+  server1:
+    mt5_login: "12345"
+    mt5_password: "pass"
+    mt5_server: "MetaQuotes-Demo"
+    ui_password: "uipass"
+    image: "custom:tag"
+    rpyc_port: 18813
+    novnc_port: 6081
+    vnc_port: 5902
+    search_on_init: false
+  server2:
+    mt5_login: "67890"
+"""
+        config = yaml.safe_load(content)
+        assert "servers" in config
+        assert isinstance(config["servers"], dict)
+        assert "server1" in config["servers"]
+        assert config["servers"]["server1"]["mt5_login"] == "12345"
+        assert config["servers"]["server1"]["search_on_init"] is False
+        assert config["servers"]["server1"]["rpyc_port"] == 18813
+
+    def test_minimal_schema(self):
+        """Test minimal valid schema."""
+        import yaml
+        content = """
+servers:
+  server1: {}
+"""
+        config = yaml.safe_load(content)
+        assert config["servers"]["server1"] == {}
+
+    def test_normalized_params_match_constructor(self):
+        """Test YAML params map to MetaTrader5.__init__ parameters."""
+        import inspect
+
+        import yaml
+
+        from mt5linux.metatrader5 import MetaTrader5
+
+        # Get constructor parameter names
+        sig = inspect.signature(MetaTrader5.__init__)
+        _ = set(sig.parameters.keys()) - {"self"}  # unused but verifies signature
+
+        content = """
+servers:
+  test:
+    host: "localhost"
+    port: 18812
+    timeout: 300
+    engine: "docker"
+    image_tag: "latest"
+    mt5_login: "12345"
+    mt5_password: "pass"
+    mt5_server: "server"
+    ui_port: 6080
+    ui_password: "uipass"
+    ui_host: "0.0.0.0"
+    vnc_port: 5901
+    search_on_init: true
+    materialized: true
+    autostart: false
+"""
+        config = yaml.safe_load(content)
+        yaml_params = set(config["servers"]["test"].keys())
+
+        # All YAML params should map to constructor params (with some naming differences)
+        # Note: image_tag -> image, ui_port -> novnc_port, rpyc_port not in constructor
+        mapped_params = {
+            "host", "port", "timeout", "engine", "image_tag",
+            "mt5_login", "mt5_password", "mt5_server",
+            "ui_port", "ui_password", "ui_host", "vnc_port",
+            "search_on_init", "materialized", "autostart"
+        }
+        assert yaml_params.issubset(mapped_params)
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])

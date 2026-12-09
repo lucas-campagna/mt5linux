@@ -3,10 +3,7 @@
 from __future__ import annotations
 
 import argparse
-import os
 import sys
-from pathlib import Path
-from typing import Optional
 
 try:
     import yaml
@@ -198,7 +195,15 @@ def main() -> int:
     except KeyboardInterrupt:
         print("\nInterrupted", file=sys.stderr)
         return 130
-    except Exception as e:
+    except SystemExit:
+        raise
+    except RuntimeError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 1
+    except ValueError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 1
+    except OSError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1
 
