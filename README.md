@@ -150,6 +150,17 @@ not standalone MT5 servers, and requires an initialized terminal.
 
 For full API documentation, see the [official MetaTrader5 Python integration](https://www.mql5.com/en/docs/integration/python_metatrader5/).
 
+## CLI autocomplete (optional)
+
+`mt5linux` supports shell autocomplete for commands and managed container names via `argcomplete`.
+
+```bash
+pip install "mt5linux[autocomplete]"
+activate-global-python-argcomplete --user
+```
+
+Restart your shell after activation. For shell-specific/manual setup, see the `argcomplete` documentation.
+
 ## Thanks
 
 - [hpdeandrade](https://github.com/hpdeandrade) for many improvements and insights about [docker](https://github.com/ananta-dev).

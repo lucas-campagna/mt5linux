@@ -22,8 +22,9 @@ SEARCH_ON_INIT_LABEL = "mt5linux.search-on-init"
 class DockerCLI:
     """Linux Docker CLI for managing MetaTrader 5 containers."""
 
-    def __init__(self):
-        self._check_docker()
+    def __init__(self, check_docker: bool = True):
+        if check_docker:
+            self._check_docker()
 
     def _check_docker(self) -> None:
         """Check if Docker is available and usable."""
@@ -53,7 +54,12 @@ class DockerCLI:
 
     def managed_container_names(self, all_containers: bool = False) -> list[str]:
         """Return managed container names."""
-        return [c["name"] for c in self._get_managed_containers(all_containers=all_containers)]
+        return [
+            container["name"]
+            for container in self._get_managed_containers(
+                all_containers=all_containers
+            )
+        ]
 
     def _get_managed_containers(self, all_containers: bool = False) -> list[dict]:
         """Get all managed MT5 containers."""

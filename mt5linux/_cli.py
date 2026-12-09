@@ -10,6 +10,11 @@ try:
 except ImportError:
     yaml = None
 
+try:
+    import argcomplete
+except ImportError:  # pragma: no cover - optional dependency
+    argcomplete = None
+
 from mt5linux._docker_cli import DockerCLI
 
 
@@ -20,6 +25,19 @@ def _check_yaml_available() -> None:
             "Error: PyYAML is required for YAML commands. "
             "Install with: pip install 'mt5linux[linux]'"
         )
+
+
+def _container_name_completer(
+    prefix: str, parsed_args: argparse.Namespace, **kwargs
+) -> list[str]:
+    """Argcomplete completer for managed container names."""
+    # Include stopped containers so completion works for start/rm/logs/inspect too.
+    try:
+        cli = DockerCLI(check_docker=False)
+        names = cli.managed_container_names(all_containers=True)
+    except OSError:
+        return []
+    return [name for name in names if name.startswith(prefix)]
 
 
 def _create_parser() -> argparse.ArgumentParser:
@@ -112,7 +130,10 @@ def _create_parser() -> argparse.ArgumentParser:
     inspect_parser = subparsers.add_parser(
         "inspect", help="Inspect managed MT5 container(s)"
     )
-    inspect_parser.add_argument("names", nargs="*", help="Container name(s)")
+    inspect_names = inspect_parser.add_argument(
+        "names", nargs="*", help="Container name(s)"
+    )
+    inspect_names.completer = _container_name_completer
     inspect_parser.add_argument(
         "-a", "--all", action="store_true", help="Inspect all managed containers"
     )
@@ -127,7 +148,8 @@ def _create_parser() -> argparse.ArgumentParser:
     ]:
         cmd_parser = subparsers.add_parser(cmd_name, help=cmd_help)
         if cmd_name == "logs":
-            cmd_parser.add_argument("name", help="Container name")
+            name_argument = cmd_parser.add_argument("name", help="Container name")
+            name_argument.completer = _container_name_completer
             cmd_parser.add_argument(
                 "-f", "--follow", action="store_true", help="Follow log output"
             )
@@ -135,7 +157,10 @@ def _create_parser() -> argparse.ArgumentParser:
                 "-n", "--tail", type=int, default=100, help="Number of lines to show"
             )
         else:
-            cmd_parser.add_argument("names", nargs="*", help="Container name(s)")
+            names_argument = cmd_parser.add_argument(
+                "names", nargs="*", help="Container name(s)"
+            )
+            names_argument.completer = _container_name_completer
             cmd_parser.add_argument(
                 "-a", "--all", action="store_true", help="Apply to all managed containers"
             )
@@ -146,6 +171,8 @@ def _create_parser() -> argparse.ArgumentParser:
 def main() -> int:
     """Main CLI entry point."""
     parser = _create_parser()
+    if argcomplete is not None:
+        argcomplete.autocomplete(parser)
     args = parser.parse_args()
 
     if args.command is None:

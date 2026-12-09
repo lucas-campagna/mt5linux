@@ -30,6 +30,7 @@ Homepage = "https://github.com/lucas-campagna/mt5linux"
 [project.optional-dependencies]
 dev = ["build", "twine", "pytest", "ruff"]
 linux = ["PyYAML>=6.0"]
+autocomplete = ["argcomplete>=3.0.0"]
 
 [tool.pytest.ini_options]
 markers = [

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from argparse import Namespace
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -11,7 +12,7 @@ import pytest
 # Add parent to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from mt5linux._cli import _create_parser
+from mt5linux._cli import _container_name_completer, _create_parser
 from mt5linux._docker_cli import DockerCLI
 
 
@@ -120,6 +121,15 @@ class TestCLIArgumentParsing:
             args = parser.parse_args([cmd, "--all"])
             assert args.command == cmd
             assert args.all is True
+
+    def test_container_name_completer(self):
+        """Container-name completer returns managed names."""
+        fake_cli = MagicMock()
+        fake_cli.managed_container_names.return_value = ["alpha", "beta", "gamma"]
+        with patch("mt5linux._cli.DockerCLI", return_value=fake_cli):
+            out = _container_name_completer("b", Namespace(command="rm", all=False))
+        assert out == ["beta"]
+        fake_cli.managed_container_names.assert_called_once_with(all_containers=True)
 
 
 class TestYAMLValidation:
