@@ -55,12 +55,40 @@ server_search_automation() {
   log_info "Starting server search loop"
   while true; do
     if [ -p $WIN_ROOT/server ]; then
-      SERVER_NAME=$(cat $WIN_ROOT/server)
+      TAB=$(printf '\t')
+      REQUEST_ID=""
+      SERVER_NAME=""
+      IFS="$TAB" read -r REQUEST_ID SERVER_NAME < "$WIN_ROOT/server"
+      if [ -z "$SERVER_NAME" ]; then
+        # Accept the legacy request format, which contained only the server.
+        SERVER_NAME=$REQUEST_ID
+        REQUEST_ID=""
+      fi
       [ -z "$SERVER_NAME" ] && continue
-      [[ "$SEARCHED_SERVERS" == *"$SERVER_NAME"* ]] && continue
-      log_info calling search_server_window...
-      search_server_window $SERVER_NAME
-      SEARCHED_SERVERS="${SEARCHED_SERVERS}${SERVER_NAME} "
+      RESULT_FILE=""
+      if [ -n "$REQUEST_ID" ]; then
+        RESULT_FILE="$WIN_ROOT/server_search_done/$REQUEST_ID"
+      fi
+
+      if [[ "$SEARCHED_SERVERS" == *"$SERVER_NAME"* ]]; then
+        if [ -n "$RESULT_FILE" ]; then
+          printf 'ok' > "$RESULT_FILE"
+        fi
+        continue
+      fi
+
+      log_info "Searching for server $SERVER_NAME..."
+      if search_server_window "$SERVER_NAME"; then
+        SEARCHED_SERVERS="${SEARCHED_SERVERS}${SERVER_NAME} "
+        if [ -n "$RESULT_FILE" ]; then
+          printf 'ok' > "$RESULT_FILE"
+        fi
+      else
+        log_error "Server search failed for $SERVER_NAME"
+        if [ -n "$RESULT_FILE" ]; then
+          printf 'error' > "$RESULT_FILE"
+        fi
+      fi
     fi
   done
   log_error "Should never reach!!!"
@@ -158,5 +186,6 @@ init_wine() {
   while [ ! -d "$WIN_ROOT" ]; do sleep 0.5; done
 
   [ -e "$WIN_ROOT/server" ] || mkfifo -m 666 "$WIN_ROOT/server"
+  mkdir -p "$WIN_ROOT/server_search_done"
   [ -e "$WIN_ROOT/algo_trading" ] || mkfifo -m 666 "$WIN_ROOT/algo_trading"
 }

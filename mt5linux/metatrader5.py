@@ -132,7 +132,8 @@ class MetaTrader5(object):
             vnc_port: int, optional
                 Published VNC/WebSocket host port. Default = None (auto-select)
             search_on_init: bool
-                Whether to search for server on initialize. Default = True
+                Whether to search for the configured or initialize() server
+                before initialization. Default = True
             materialized: bool
                 Whether to reconstruct MT5 result objects into typed dataclasses
                 from mt5linux.types (TerminalInfo, AccountInfo, SymbolInfo, etc.).
@@ -182,6 +183,9 @@ class MetaTrader5(object):
                 "autostart": autostart,
             }
         )
+        self._mt5_login = config["mt5_login"]
+        self._mt5_password = config["mt5_password"]
+        self._mt5_server = config["mt5_server"]
         self._search_on_init = config["search_on_init"]
         self._materialized = config["materialized"]
         self._autostart = config["autostart"]
@@ -311,15 +315,27 @@ class MetaTrader5(object):
         ## See also
 
             `shutdown`, `terminal_info`, `version`
+
+        If constructor credentials were provided, `initialize()` uses them as
+        defaults for `login`, `password`, and `server`. When `search_on_init` is
+        enabled, it searches for the selected server before initializing.
         """
-        code = f"mt5.initialize(*{args},**{kwargs})"
-        if self._search_on_init and "server" in kwargs:
-            for _ in range(3):
-                try:
-                    self._container.ui.search_server(kwargs["server"])
-                    return self._container.eval(code)
-                except:
-                    continue
+        initialize_kwargs = dict(kwargs)
+        constructor_credentials = {
+            "login": self._mt5_login,
+            "password": self._mt5_password,
+            "server": self._mt5_server,
+        }
+        for name, value in constructor_credentials.items():
+            if initialize_kwargs.get(name) is None and value is not None:
+                if name == "login" and isinstance(value, str) and value.isdecimal():
+                    value = int(value)
+                initialize_kwargs[name] = value
+
+        code = f"mt5.initialize(*{args},**{initialize_kwargs})"
+        server = initialize_kwargs.get("server")
+        if self._search_on_init and server:
+            self._container.ui.search_server(server)
         return self._container.eval(code)
 
     def login(self, *args, **kwargs):

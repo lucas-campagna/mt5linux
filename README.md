@@ -62,6 +62,11 @@ Configuration precedence is:
 2. The matching value in `.env`
 3. The built-in default, for parameters that have one
 
+Constructor `mt5_login`, `mt5_password`, and `mt5_server` values are also used
+as defaults for `mt5.initialize()`; values passed directly to `initialize()`
+take precedence. With `search_on_init=True`, the configured server is searched
+in the terminal before initialization when no `server` is passed to the call.
+
 Built-in defaults are `host="localhost"`, `port=18812`, `timeout=300`,
 `engine="auto"`, `image_tag="latest"`, `ui_host="0.0.0.0"`,
 `search_on_init=True`, `materialized=True`, and `autostart=False`. The VNC host

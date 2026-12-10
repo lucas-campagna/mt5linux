@@ -98,6 +98,14 @@ AUTOSTART=yes
     assert client._materialized is False
     assert client.autostart is True
 
+    client.initialize()
+    manager = mocked_container_manager.return_value
+    manager.ui.search_server.assert_not_called()
+    initialize_code = manager.eval.call_args.args[0]
+    assert "'login': 10001" in initialize_code
+    assert "'password': 'secret'" in initialize_code
+    assert "'server': 'demo-server'" in initialize_code
+
 
 def test_code_values_override_env_values(
     tmp_path, mocked_container_manager
@@ -130,6 +138,61 @@ AUTOSTART=true
     assert values["materialized"] is False
     assert values["autostart"] is False
     assert client._search_on_init is False
+
+
+def test_initialize_uses_constructor_credentials_and_searches_server(
+    mocked_container_manager,
+):
+    client = MetaTrader5(
+        mt5_login=1192081018,
+        mt5_password="secret",
+        mt5_server="Broker-Demo",
+        search_on_init=True,
+    )
+    manager = mocked_container_manager.return_value
+
+    client.initialize()
+
+    manager.ui.search_server.assert_called_once_with("Broker-Demo")
+    initialize_code = manager.eval.call_args.args[0]
+    assert "'login': 1192081018" in initialize_code
+    assert "'password': 'secret'" in initialize_code
+    assert "'server': 'Broker-Demo'" in initialize_code
+
+
+def test_initialize_arguments_override_constructor_credentials(
+    mocked_container_manager,
+):
+    client = MetaTrader5(
+        mt5_login=123,
+        mt5_password="constructor-password",
+        mt5_server="Constructor-Server",
+        search_on_init=True,
+    )
+    manager = mocked_container_manager.return_value
+
+    client.initialize(
+        login=456,
+        password="call-password",
+        server="Call-Server",
+    )
+
+    manager.ui.search_server.assert_called_once_with("Call-Server")
+    initialize_code = manager.eval.call_args.args[0]
+    assert "'login': 456" in initialize_code
+    assert "'password': 'call-password'" in initialize_code
+    assert "'server': 'Call-Server'" in initialize_code
+
+
+def test_initialize_propagates_server_search_failure(mocked_container_manager):
+    client = MetaTrader5(mt5_server="Broker-Demo", search_on_init=True)
+    manager = mocked_container_manager.return_value
+    manager.ui.search_server.side_effect = RuntimeError("search failed")
+
+    with pytest.raises(RuntimeError, match="search failed"):
+        client.initialize()
+
+    manager.eval.assert_not_called()
 
 
 @pytest.mark.parametrize(
