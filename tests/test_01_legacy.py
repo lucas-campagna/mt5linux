@@ -38,6 +38,7 @@ class TestMetaTrader5Instantiation(unittest.TestCase):
         mock_rpyc.classic.connect.return_value = MagicMock()
         self.mock_runtime.port = 12345
         self.mock_runtime.ui_port = 8080
+        self.mock_runtime.vnc_port = 5902
         self.mock_runtime.container_name = "test-container"
         mock_create_runtime.return_value = self.mock_runtime
 
@@ -48,6 +49,7 @@ class TestMetaTrader5Instantiation(unittest.TestCase):
         mock_create_runtime.assert_called_once_with("auto")
         self.mock_runtime.start_container.assert_called_once()
         self.assertEqual(mt5.container.name, "test-container")
+        self.assertEqual(mt5.container.vnc_port, 5902)
         self.assertTrue(mt5.autostart)
 
 

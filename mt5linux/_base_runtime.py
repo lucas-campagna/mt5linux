@@ -1,7 +1,9 @@
-import subprocess
+import atexit
 import socket
-import uuid
+import subprocess
 import threading
+import uuid
+import weakref
 from abc import ABC, abstractmethod
 from typing import Optional, Literal
 
@@ -42,6 +44,8 @@ class Runtime(ABC):
         if not hasattr(self, "_runtime_name"):
             self._runtime_name: Optional[str] = None
         self._uuid = str(uuid.uuid4())
+        self._cleanup_started = False
+        self._atexit_cleanup_callback = None
 
     @abstractmethod
     def _create_connection_file(self) -> None:
@@ -73,27 +77,65 @@ class Runtime(ABC):
         )
 
     def __del__(self):
-        if hasattr(self, "_name") and self._name:
+        if not self.__dict__.get("_cleanup_started", False):
+            self._cleanup_container()
+
+    def _register_atexit_cleanup(self) -> None:
+        """Schedule cleanup before interpreter modules are torn down."""
+        if getattr(self, "_atexit_cleanup_callback", None) is not None:
+            return
+
+        runtime_ref = weakref.ref(self)
+
+        def cleanup_at_exit():
+            runtime = runtime_ref()
+            if runtime is not None:
+                runtime._cleanup_container(at_exit=True)
+
+        self._atexit_cleanup_callback = cleanup_at_exit
+        atexit.register(cleanup_at_exit)
+
+    def _cleanup_container(self, at_exit: bool = False) -> None:
+        """Release this runtime's connection and remove an idle managed container."""
+        if self.__dict__.get("_cleanup_started", False):
+            return
+        self._cleanup_started = True
+
+        callback = getattr(self, "_atexit_cleanup_callback", None)
+        self._atexit_cleanup_callback = None
+        if callback is not None and not at_exit:
+            atexit.unregister(callback)
+
+        name = getattr(self, "_name", None)
+        if not name:
+            return
+
+        try:
             self._delete_connection_file()
-            if not self._list_connection_files() and self._is_controlled_container():
+            if self._list_connection_files() or not self._is_controlled_container():
+                return
+        except Exception:
+            return
 
-                def _cleanup():
-                    import time
+        def cleanup_if_idle():
+            if not at_exit:
+                import time
 
-                    time.sleep(5)
-                    if (
-                        not self._list_connection_files()
-                        and self._is_controlled_container()
-                    ):
-                        self.stop(self._name)
-                        self.remove(self._name)
+                time.sleep(5)
+            try:
+                if (
+                    not self._list_connection_files()
+                    and self._is_controlled_container()
+                ):
+                    self.stop(name)
+                    self.remove(name)
+            except Exception:
+                return
 
-                import sys
-
-                if sys.is_finalizing():
-                    _cleanup()
-                else:
-                    threading.Thread(target=_cleanup).start()
+        if at_exit:
+            cleanup_if_idle()
+        else:
+            threading.Thread(target=cleanup_if_idle).start()
 
     @property
     def name(self) -> Optional[str]:
@@ -124,6 +166,11 @@ class Runtime(ABC):
     def ui_port(self) -> Optional[int]:
         """Get the UI port."""
         return getattr(self, "_ui_port", None)
+
+    @property
+    def vnc_port(self) -> Optional[int]:
+        """Get the published VNC/WebSocket host port."""
+        return getattr(self, "_vnc_port", None)
 
     @abstractmethod
     def _check_image_exists(self, image: str) -> bool:
@@ -157,6 +204,29 @@ class Runtime(ABC):
         """Run a container with the given parameters."""
         pass
 
+    def _get_published_port(self, name: str, container_port: int) -> Optional[int]:
+        """Return the host port published for a container port, if available."""
+        return None
+
+    def _update_novnc_defaults(
+        self, name: str, host_port: int, host: str
+    ) -> None:
+        """Update noVNC's WebSocket endpoint when supported by the runtime."""
+
+    def _sync_novnc_endpoint(self, name: str, host: str) -> None:
+        """Use the published WebSocket port in the noVNC page configuration."""
+        if not self.is_docker:
+            return
+
+        published_port = self._get_published_port(name, 5901)
+        if published_port is not None:
+            self._vnc_port = published_port
+        if self._vnc_port is None:
+            raise RuntimeError(
+                f"Could not determine the published VNC/WebSocket port for '{name}'."
+            )
+        self._update_novnc_defaults(name, self._vnc_port, host)
+
     def start_container(
         self,
         host: str,
@@ -168,7 +238,7 @@ class Runtime(ABC):
         ui_port: int = None,
         ui_password: str = None,
         ui_host: str = "0.0.0.0",
-        vnc_port: int = 5901,
+        vnc_port: Optional[int] = None,
     ):
         """
         Start a container, reusing existing one if available.
@@ -183,7 +253,7 @@ class Runtime(ABC):
             ui_port: UI (noVNC) port
             ui_password: UI password
             ui_host: UI (noVNC) host
-            vnc_port: VNC port
+            vnc_port: Published VNC/WebSocket host port. Auto-selected when omitted.
 
         Raises:
             RuntimeError: If container fails to start
@@ -193,6 +263,10 @@ class Runtime(ABC):
             self._name = container
             self._port = port
             self._ui_port = None
+            self._vnc_port = vnc_port
+            self._create_connection_file()
+            self._register_atexit_cleanup()
+            self._sync_novnc_endpoint(container, ui_host)
             return
 
         stopped = self._get_stopped_container_by_port(port)
@@ -202,6 +276,10 @@ class Runtime(ABC):
                 self._name = stopped
                 self._port = port
                 self._ui_port = None
+                self._vnc_port = vnc_port
+                self._create_connection_file()
+                self._register_atexit_cleanup()
+                self._sync_novnc_endpoint(stopped, ui_host)
                 return
             raise RuntimeError(f"Failed to start stopped container {stopped}")
 
@@ -209,6 +287,12 @@ class Runtime(ABC):
         self._ui_host = ui_host
         self._port = find_available_port(port, host)
         self._name = f"mt5linux-{self._port}"
+        if vnc_port is None:
+            self._vnc_port = find_available_port(32768, host)
+            while self._vnc_port in {self._ui_port, self._port}:
+                self._vnc_port = find_available_port(self._vnc_port + 1, host)
+        else:
+            self._vnc_port = vnc_port
 
         if not self._check_image_exists(image):
             if not self._pull_image(image):
@@ -223,13 +307,13 @@ class Runtime(ABC):
             env_vars.append(f"MT5_SERVER={mt5_server}")
         if ui_password:
             env_vars.append(f"UI_PASSWORD={ui_password}")
-        env_vars.append(f"NOVNC_PAGE_PORT={self._ui_port}")
         env_vars.append(f"NOVNC_HOST={self._ui_host}")
+        env_vars.append(f"NOVNC_WS_HOST_PORT={self._vnc_port}")
 
         ports = {
             f"{self._ui_port}:8080": None,
             f"{self._port}:18812": None,
-            f"{vnc_port}:{vnc_port}": None,
+            f"{self._vnc_port}:5901": None,
         }
 
         print(
@@ -240,11 +324,13 @@ class Runtime(ABC):
         if not self._run_container(self._name, image, ports, env_vars):
             raise RuntimeError(f"Failed to create container")
 
+        self._register_atexit_cleanup()
         self._create_controlled_container_file()
+        self._sync_novnc_endpoint(self._name, self._ui_host)
 
         print(f"Container '{self._name}' started")
         print(f"UI: http://{self._ui_host}:{self._ui_port}")
-        print(f"VNC: {host}:{vnc_port} (internal)")
+        print(f"VNC: {host}:{self._vnc_port}")
         print(f"MT5: port={self._port}")
 
     def run(

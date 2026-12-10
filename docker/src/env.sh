@@ -4,6 +4,8 @@ set -e
 export WINEDEBUG=-all,+err
 export DISPLAY=:0
 export WINEARCH=win64
+export NOVNC_PAGE_PORT=8080
+export NOVNC_WS_HOST_PORT=${NOVNC_WS_HOST_PORT:-$NOVNC_PORT}
 export VNC_PORT=$(($NOVNC_PORT - 1))
 export WINEPREFIX=/opt/wineprefix
 export WIN_ROOT="$WINEPREFIX/drive_c"

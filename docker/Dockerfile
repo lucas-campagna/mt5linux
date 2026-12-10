@@ -68,7 +68,6 @@ COPY src/ /app/src/
 RUN chmod +x /app/src/*.sh
 
 ENV NOVNC_PORT=5901
-ENV NOVNC_PAGE_PORT=8080
 ENV NOVNC_HOST=0.0.0.0
 ENV RPYC_PORT=18812
 

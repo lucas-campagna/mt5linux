@@ -63,8 +63,9 @@ Configuration precedence is:
 3. The built-in default, for parameters that have one
 
 Built-in defaults are `host="localhost"`, `port=18812`, `timeout=300`,
-`engine="auto"`, `image_tag="latest"`, `ui_host="0.0.0.0"`, `vnc_port=5901`,
-`search_on_init=True`, `materialized=True`, and `autostart=False`. Unset
+`engine="auto"`, `image_tag="latest"`, `ui_host="0.0.0.0"`,
+`search_on_init=True`, `materialized=True`, and `autostart=False`. The VNC host
+port is auto-selected when starting a container. Unset
 credentials and UI options without defaults remain `None`. See
 [`.env.example`](.env.example) for the available keys.
 
@@ -88,7 +89,7 @@ mt5 = MetaTrader5(
     ui_port=8080,         # noVNC http port (auto-selected if None)
     ui_host="0.0.0.0",  # noVNC host for the UI URL
     ui_password=None,     # noVNC password
-    vnc_port=5901,        # VNC port
+    # vnc_port=5901,      # Optional fixed host port; auto-selected by default
 )
 mt5.initialize()
 mt5.terminal_info()
@@ -157,6 +158,7 @@ mt5 = MetaTrader5(
 print(mt5.container.name)        # Container name
 print(mt5.container.status())   # 'running', 'exited', etc.
 print(mt5.container.ui_port)     # noVNC port
+print(mt5.container.vnc_port)    # Published VNC/WebSocket host port
 print(mt5.container.is_running())  # True/False
 
 mt5.container.stop()   # Stop container

@@ -212,7 +212,6 @@ class DockerCLI:
             f"UI_HOST={host}",
             "VNC_PORT=5901",
             "NOVNC_PORT=6080",  # Container WebSocket port
-            "NOVNC_PAGE_PORT=8080",  # Container HTTP page port
         ]
         for env in env_vars:
             cmd.extend(["-e", env])
@@ -371,7 +370,6 @@ class DockerCLI:
                 f"UI_HOST={host}",
                 "VNC_PORT=5901",
                 "NOVNC_PORT=6080",       # Container WebSocket port
-                "NOVNC_PAGE_PORT=8080",  # Container HTTP page port
             ]
             for env in env_vars:
                 cmd.extend(["-e", env])

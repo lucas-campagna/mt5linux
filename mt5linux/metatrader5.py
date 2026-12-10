@@ -12,7 +12,7 @@ _DEFAULTS = {
     "engine": "auto",
     "image_tag": "latest",
     "ui_host": "0.0.0.0",
-    "vnc_port": 5901,
+    "vnc_port": None,
     "search_on_init": True,
     "materialized": True,
     "autostart": False,
@@ -129,8 +129,8 @@ class MetaTrader5(object):
                 UI password for the container. Default = None (no password)
             ui_host: str
                 UI (noVNC) host. Default = 0.0.0.0
-            vnc_port: int
-                VNC port. Default = 5901
+            vnc_port: int, optional
+                Published VNC/WebSocket host port. Default = None (auto-select)
             search_on_init: bool
                 Whether to search for server on initialize. Default = True
             materialized: bool

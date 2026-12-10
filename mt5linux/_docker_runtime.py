@@ -1,5 +1,7 @@
-import subprocess
+import json
 import os
+import shlex
+import subprocess
 import tempfile
 from typing import Optional
 
@@ -129,6 +131,59 @@ class DockerRuntime(Runtime):
         if result.returncode == 0:
             self._create_connection_file()
         return result.returncode == 0
+
+    def _get_published_port(self, name: str, container_port: int) -> int | None:
+        """Return Docker's host port for a published container port."""
+        result = subprocess.run(
+            [
+                "docker",
+                "inspect",
+                "--format",
+                "{{json .NetworkSettings.Ports}}",
+                name,
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            return None
+
+        try:
+            bindings = json.loads(result.stdout).get(f"{container_port}/tcp")
+            if bindings:
+                return int(bindings[0]["HostPort"])
+        except (json.JSONDecodeError, KeyError, TypeError, ValueError):
+            return None
+        return None
+
+    def _update_novnc_defaults(
+        self, name: str, host_port: int, host: str
+    ) -> None:
+        """Set noVNC's WebSocket endpoint to the externally published port."""
+        defaults_json = json.dumps({"port": host_port, "host": host})
+        command = (
+            "attempt=0; "
+            "ready=0; "
+            'while [ "$attempt" -lt 100 ]; do '
+            "if curl -fsS http://127.0.0.1:8080/defaults.json "
+            ">/dev/null 2>&1; then ready=1; break; fi; "
+            "attempt=$((attempt + 1)); sleep 0.1; done; "
+            '[ "$ready" -eq 1 ] || exit 1; '
+            f"printf '%s\\n' {shlex.quote(defaults_json)} "
+            "> /opt/noVNC/defaults.json"
+        )
+        result = subprocess.run(
+            ["docker", "exec", name, "sh", "-c", command],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(
+                f"Failed to set noVNC WebSocket port in container '{name}': "
+                f"{result.stderr.strip()}"
+            )
 
     def _create_connection_file(self) -> None:
         """Create a connection file in /tmp/connections/<uuid> inside the container."""

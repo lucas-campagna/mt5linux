@@ -48,7 +48,7 @@ class ContainerManager:
         ui_port: int = None,
         ui_password: str = None,
         ui_host: str = "0.0.0.0",
-        vnc_port: int = 5901,
+        vnc_port: int | None = None,
         materialized: bool = True,
         autostart: bool = False,
     ):
@@ -70,7 +70,7 @@ class ContainerManager:
             ui_port: UI (noVNC) port. If not provided, finds first available.
             ui_password: UI password for the container. Default = None (no password)
             ui_host: UI (noVNC) host. Default = '0.0.0.0'
-            vnc_port: VNC port. Default = 5901
+            vnc_port: Published VNC/WebSocket host port. Default = None (auto-select)
             materialized: bool
                 When True (default), MT5 result objects are reconstructed into
                 typed frozen dataclasses from mt5linux.types, solving issue #57.
@@ -113,6 +113,7 @@ class ContainerManager:
             self._container_name = self._runtime.container_name
             self._port = self._runtime.port
             self._ui_port = self._runtime.ui_port
+            self._vnc_port = self._runtime.vnc_port
 
         self._ui = None
         self.__conn = self._connect(timeout=self._timeout)
@@ -238,6 +239,11 @@ class ContainerManager:
     def ui_port(self) -> int | None:
         """Get the UI (noVNC) port."""
         return self._ui_port
+
+    @property
+    def vnc_port(self) -> int | None:
+        """Get the published VNC/WebSocket host port."""
+        return self._vnc_port
 
     @property
     def ui(self) -> UI:

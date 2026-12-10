@@ -45,7 +45,7 @@ def test_builtin_defaults_are_used_without_env_file(mocked_container_manager):
         ui_port=None,
         ui_password=None,
         ui_host="0.0.0.0",
-        vnc_port=5901,
+        vnc_port=None,
         materialized=True,
         autostart=False,
     )
