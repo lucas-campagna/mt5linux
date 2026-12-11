@@ -53,7 +53,7 @@ jobs:
 
       # SBOM Generation (CycloneDX + SPDX)
       - name: Generate SBOM
-        uses: anchore/sbom-action@v3
+        uses: anchore/sbom-action@v0
         with:
           path: dist/mt5server.exe
           format: "cyclonedx-json,spdx-json"
