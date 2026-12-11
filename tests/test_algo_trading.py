@@ -97,3 +97,16 @@ def test_ui_toggle_sends_command_to_docker_control_pipe():
     assert "C:\\algo_trading" in code
     assert "os.path.exists" in code
     assert "pipe.write('toggle')" in code
+    assert "Recreate the container" in code
+    assert "updated lprett/mt5linux image" in code
+
+
+def test_ui_toggle_raises_clear_error_for_outdated_container():
+    connection = MagicMock()
+    connection.execute.side_effect = RuntimeError(
+        "Algo Trading hotkey control is only available in Docker containers"
+    )
+    ui = UI(connection)
+
+    with pytest.raises(RuntimeError, match=r"Recreate the container.*updated lprett/mt5linux image"):
+        ui.toggle_algo_trading()

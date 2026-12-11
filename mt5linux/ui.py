@@ -1,6 +1,7 @@
 import logging
-import time
 import uuid
+
+logger = logging.getLogger(__name__)
 
 
 class UI:
@@ -9,7 +10,7 @@ class UI:
 
     def search_server(self, server):
         if not server:
-            logging.error("Server not provided")
+            logger.error("Server not provided")
             return
 
         request_id = uuid.uuid4().hex
@@ -55,13 +56,30 @@ class UI:
 
     def toggle_algo_trading(self):
         """Ask the Docker-side automation to send Ctrl+E to the MT5 window."""
-        self.__conn.execute(
+        code = (
             "import os\n"
             "algo_trading_pipe = r'C:\\algo_trading'\n"
             "if not os.path.exists(algo_trading_pipe):\n"
-            "    raise RuntimeError("
-            "'Algo Trading hotkey control is only available in Docker containers'"
-            ")\n"
+            "    raise RuntimeError(\n"
+            "        'Algo Trading hotkey control is unavailable because '\n"
+            "        r'C:\\algo_trading was not found. Recreate the container '\n"
+            "        'with an updated lprett/mt5linux image.'\n"
+            "    )\n"
             "with open(algo_trading_pipe, 'w') as pipe:\n"
             "    pipe.write('toggle')\n"
         )
+        try:
+            self.__conn.execute(code)
+        except Exception as exc:
+            message = str(exc)
+            if (
+                "Algo Trading hotkey control is unavailable" in message
+                or "Algo Trading hotkey control is only available in Docker containers"
+                in message
+            ):
+                raise RuntimeError(
+                    "Algo Trading hotkey control is unavailable because the "
+                    "running container does not expose C:\\algo_trading. "
+                    "Recreate the container with an updated lprett/mt5linux image."
+                ) from None
+            raise
