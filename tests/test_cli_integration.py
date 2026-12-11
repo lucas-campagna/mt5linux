@@ -21,13 +21,13 @@ class TestCLIIntegration:
     @pytest.fixture
     def cli(self):
         """Create a CLI instance with mocked Docker check."""
-        with patch.object(DockerCLI, "_check_docker", lambda self: None):
+        with patch("mt5linux._docker_ops.check_docker", lambda: None):
             yield DockerCLI()
 
     @pytest.fixture
     def mock_docker(self, cli):
         """Mock the _run_docker method."""
-        with patch.object(cli, "_run_docker") as mock:
+        with patch("mt5linux._docker_ops._run_docker") as mock:
             yield mock
 
     def test_run_happy_path(self, cli, mock_docker):
@@ -505,7 +505,7 @@ servers:
 
     def test_docker_not_available_error(self):
         """Test error when Docker is not available."""
-        with patch("mt5linux._docker_cli._is_docker_available", return_value=False):
+        with patch("mt5linux._docker_ops._is_docker_available", return_value=False):
             with pytest.raises(SystemExit) as exc:
                 DockerCLI()
             assert exc.value.code != 0
@@ -514,7 +514,7 @@ servers:
     def test_docker_daemon_unusable_error(self):
         """Test error when Docker daemon is unusable."""
         with (
-            patch("mt5linux._docker_cli._is_docker_available", return_value=True),
+            patch("mt5linux._docker_ops._is_docker_available", return_value=True),
             patch("subprocess.run", return_value=MagicMock(returncode=1, stderr="Cannot connect to daemon")),
         ):
             with pytest.raises(SystemExit) as exc:
@@ -528,12 +528,12 @@ class TestFailurePaths:
 
     @pytest.fixture
     def cli(self):
-        with patch.object(DockerCLI, "_check_docker", lambda self: None):
+        with patch("mt5linux._docker_ops.check_docker", lambda: None):
             yield DockerCLI()
 
     @pytest.fixture
     def mock_docker(self, cli):
-        with patch.object(cli, "_run_docker") as mock:
+        with patch("mt5linux._docker_ops._run_docker") as mock:
             yield mock
 
     def test_duplicate_container_name(self, cli, mock_docker):

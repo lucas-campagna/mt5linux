@@ -309,6 +309,14 @@ class Runtime(ABC):
             if not self._pull_image(image):
                 raise RuntimeError(f"Failed to pull image {image}")
 
+        # WebSocket port for noVNC (auto-assign if not provided)
+        if vnc_port is None:
+            self._ws_port = find_available_port(32769, host)
+            while self._ws_port in {self._ui_port, self._port, self._vnc_port}:
+                self._ws_port = find_available_port(self._ws_port + 1, host)
+        else:
+            self._ws_port = vnc_port + 1 if vnc_port + 1 not in {self._ui_port, self._port, self._vnc_port} else find_available_port(vnc_port + 1, host)
+
         env_vars = []
         if mt5_login:
             env_vars.append(f"MT5_LOGIN={mt5_login}")
@@ -319,11 +327,12 @@ class Runtime(ABC):
         if ui_password:
             env_vars.append(f"UI_PASSWORD={ui_password}")
         env_vars.append(f"NOVNC_HOST={self._ui_host}")
-        env_vars.append(f"NOVNC_WS_HOST_PORT={self._vnc_port}")
+        env_vars.append(f"NOVNC_WS_HOST_PORT={self._ws_port}")
 
         ports = {
             f"{self._ui_port}:8080": None,
             f"{self._port}:18812": None,
+            f"{self._ws_port}:6080": None,
             f"{self._vnc_port}:5901": None,
         }
 
@@ -341,6 +350,7 @@ class Runtime(ABC):
 
         print(f"Container '{self._name}' started")
         print(f"UI: http://{self._ui_host}:{self._ui_port}")
+        print(f"noVNC WebSocket: {host}:{self._ws_port}")
         print(f"VNC: {host}:{self._vnc_port}")
         print(f"MT5: port={self._port}")
 

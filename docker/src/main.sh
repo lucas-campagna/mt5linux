@@ -28,10 +28,12 @@ SERVER_SEARCH_PID=$!
 update_manager_automation &
 UPDATE_MANAGER_PID=$!
 
+start_mt5
+wait_for_terminal64
+
 login_automation &
 LOGIN_PID=$!
 
-start_mt5
 wait_for_mt5_and_type_server &
 MT5_SETUP_PID=$!
 

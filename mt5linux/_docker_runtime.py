@@ -1,18 +1,19 @@
+"""Docker container runtime operations."""
+
 import json
-import os
 import shlex
 import subprocess
-import tempfile
 from typing import Optional
 
 from mt5linux._base_runtime import Runtime
-
-
-def _is_docker_available() -> bool:
-    """Check if Docker CLI is available."""
-    import shutil
-
-    return shutil.which("docker") is not None
+from mt5linux._docker_ops import (
+    _is_docker_available,
+    image_exists,
+    pull_image_if_missing,
+    get_published_port,
+    update_novnc_defaults,
+    _run_docker,
+)
 
 
 class DockerRuntime(Runtime):
@@ -29,21 +30,13 @@ class DockerRuntime(Runtime):
 
     def _check_image_exists(self, image: str) -> bool:
         """Check if a Docker image exists locally."""
-        try:
-            result = subprocess.run(
-                ["docker", "image", "inspect", image], capture_output=True, check=False
-            )
-            return result.returncode == 0
-        except Exception:
-            return False
+        return image_exists(image)
 
     def _pull_image(self, image: str) -> bool:
         """Pull a Docker image."""
         try:
             print(f"Pulling Docker image '{image}'...")
-            result = subprocess.run(
-                ["docker", "pull", image], capture_output=True, text=True
-            )
+            result = _run_docker(["pull", image], capture=True)
             if result.returncode != 0:
                 print(f"Failed to pull image: {result.stderr}")
             return result.returncode == 0
@@ -53,12 +46,9 @@ class DockerRuntime(Runtime):
     def _get_container_by_port(self, port: int) -> Optional[str]:
         """Check if a Docker container is running on the specified port by image and port."""
         try:
-            result = subprocess.run(
-                ["docker", "ps", "--format",
-                    "{{.Names}}|{{.Ports}}|{{.Image}}"],
-                capture_output=True,
-                text=True,
-                check=False,
+            result = _run_docker(
+                ["ps", "--format", "{{.Names}}|{{.Ports}}|{{.Image}}"],
+                capture=True,
             )
             if result.returncode != 0:
                 return None
@@ -83,12 +73,9 @@ class DockerRuntime(Runtime):
     def _get_stopped_container_by_port(self, port: int) -> Optional[str]:
         """Check if a Docker container is stopped on the specified port by image and port."""
         try:
-            result = subprocess.run(
-                ["docker", "ps", "-a", "--format",
-                    "{{.Names}}|{{.Ports}}|{{.Image}}"],
-                capture_output=True,
-                text=True,
-                check=False,
+            result = _run_docker(
+                ["ps", "-a", "--format", "{{.Names}}|{{.Ports}}|{{.Image}}"],
+                capture=True,
             )
             if result.returncode != 0:
                 return None
@@ -112,78 +99,33 @@ class DockerRuntime(Runtime):
 
     def _start_existing_container(self, name: str) -> bool:
         """Start an existing container."""
-        result = subprocess.run(
-            ["docker", "start", name], capture_output=True, text=True
-        )
+        result = _run_docker(["start", name], capture=True)
         return result.returncode == 0
 
     def _run_container(
         self, name: str, image: str, ports: dict, env_vars: list
     ) -> bool:
         """Run a container with the given parameters."""
-        cmd = ["docker", "run", "-d", "--rm", "--name", name]
-        for port_map in ports.keys():
+        cmd = ["run", "-d", "--restart", "unless-stopped", "--name", name]
+        for port_map in ports:
             cmd.extend(["-p", port_map])
         cmd.extend([f"-e{e}" for e in env_vars])
         cmd.append(image)
 
-        result = subprocess.run(cmd, capture_output=True, text=True)
+        result = _run_docker(cmd, capture=True)
         if result.returncode == 0:
             self._create_connection_file()
         return result.returncode == 0
 
     def _get_published_port(self, name: str, container_port: int) -> int | None:
         """Return Docker's host port for a published container port."""
-        result = subprocess.run(
-            [
-                "docker",
-                "inspect",
-                "--format",
-                "{{json .NetworkSettings.Ports}}",
-                name,
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if result.returncode != 0:
-            return None
-
-        try:
-            bindings = json.loads(result.stdout).get(f"{container_port}/tcp")
-            if bindings:
-                return int(bindings[0]["HostPort"])
-        except (json.JSONDecodeError, KeyError, TypeError, ValueError):
-            return None
-        return None
+        return get_published_port(name, container_port)
 
     def _update_novnc_defaults(
         self, name: str, host_port: int, host: str
     ) -> None:
         """Set noVNC's WebSocket endpoint to the externally published port."""
-        defaults_json = json.dumps({"port": host_port, "host": host})
-        command = (
-            "attempt=0; "
-            "ready=0; "
-            'while [ "$attempt" -lt 100 ]; do '
-            "if curl -fsS http://127.0.0.1:8080/defaults.json "
-            ">/dev/null 2>&1; then ready=1; break; fi; "
-            "attempt=$((attempt + 1)); sleep 0.1; done; "
-            '[ "$ready" -eq 1 ] || exit 1; '
-            f"printf '%s\\n' {shlex.quote(defaults_json)} "
-            "> /opt/noVNC/defaults.json"
-        )
-        result = subprocess.run(
-            ["docker", "exec", name, "sh", "-c", command],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if result.returncode != 0:
-            raise RuntimeError(
-                f"Failed to set noVNC WebSocket port in container '{name}': "
-                f"{result.stderr.strip()}"
-            )
+        update_novnc_defaults(name, host_port, host)
 
     def _create_connection_file(self) -> None:
         """Create a connection file in /tmp/connections/<uuid> inside the container."""
@@ -218,10 +160,9 @@ class DockerRuntime(Runtime):
     def _list_connection_files(self) -> list[str]:
         """List all connection files in /tmp/connections/ inside the container."""
         conn_path = "/tmp/connections"
-        result = subprocess.run(
+        result = _run_docker(
             ["docker", "exec", self._name, "sh", "-c", f"ls -1 {conn_path}"],
-            capture_output=True,
-            text=True,
+            capture=True,
         )
         if result.returncode != 0:
             return []
@@ -229,7 +170,7 @@ class DockerRuntime(Runtime):
 
     def _is_controlled_container(self) -> bool:
         """Check if this container was instantiated using this class or a child class."""
-        result = subprocess.run(
+        result = _run_docker(
             [
                 "docker",
                 "exec",
@@ -238,16 +179,14 @@ class DockerRuntime(Runtime):
                 "-c",
                 "[ -f /tmp/controlled_container ]",
             ],
-            capture_output=True,
-            text=True,
+            capture=True,
         )
         return result.returncode == 0
 
     def _create_controlled_container_file(self) -> None:
         """Create the controlled container file inside the container."""
-        subprocess.run(
+        _run_docker(
             [
-                "docker",
                 "exec",
                 self._name,
                 "sh",
@@ -259,23 +198,19 @@ class DockerRuntime(Runtime):
 
     def _stop_container(self, name: str) -> bool:
         """Stop a container."""
-        result = subprocess.run(
-            ["docker", "stop", name], capture_output=True, text=True
-        )
+        result = _run_docker(["stop", name], capture=True)
         return result.returncode == 0
 
     def _remove_container(self, name: str) -> bool:
         """Remove a container."""
-        result = subprocess.run(["docker", "rm", name],
-                                capture_output=True, text=True)
+        result = _run_docker(["rm", name], capture=True)
         return result.returncode == 0
 
     def _get_container_status(self, name: str) -> str:
         """Get the status of a container."""
-        result = subprocess.run(
-            ["docker", "inspect", "--format", "{{.State.Status}}", name],
-            capture_output=True,
-            text=True,
+        result = _run_docker(
+            ["inspect", "--format", "{{.State.Status}}", name],
+            capture=True,
         )
         if result.returncode != 0:
             return "not found"

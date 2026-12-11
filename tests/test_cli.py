@@ -143,7 +143,7 @@ class TestYAMLValidation:
 
     @pytest.fixture
     def cli(self):
-        with patch.object(DockerCLI, "_check_docker", lambda self: None):
+        with patch("mt5linux._docker_ops.check_docker", lambda: None):
             return DockerCLI()
 
     def test_compose_up_missing_file(self, cli):
@@ -190,7 +190,7 @@ class TestEnvInterpolation:
 
     @pytest.fixture
     def cli(self):
-        with patch.object(DockerCLI, "_check_docker", lambda self: None):
+        with patch("mt5linux._docker_ops.check_docker", lambda: None):
             return DockerCLI()
 
     def test_explicit_overrides_env(self, cli):
@@ -248,7 +248,7 @@ class TestManagedContainerFiltering:
 
     @pytest.fixture
     def cli(self):
-        with patch.object(DockerCLI, "_check_docker", lambda self: None):
+        with patch("mt5linux._docker_ops.check_docker", lambda: None):
             return DockerCLI()
 
     def test_get_managed_containers_filters_by_label(self, cli):
@@ -260,7 +260,7 @@ class TestManagedContainerFiltering:
             "unmanaged-1|Up|0.0.0.0:32769->18812/tcp|lprett/mt5linux:latest|\n"
             "other-image|Up|0.0.0.0:32770->8080/tcp|nginx:latest|\n"
         )
-        with patch.object(cli, "_run_docker", return_value=mock_result):
+        with patch("mt5linux._docker_ops._run_docker", return_value=mock_result):
             containers = cli._get_managed_containers()
             assert len(containers) == 1
             assert containers[0]["name"] == "managed-1"
@@ -272,7 +272,7 @@ class TestManagedContainerFiltering:
         mock_result.stdout = (
             "managed-1|Exited|0.0.0.0:32768->18812/tcp|lprett/mt5linux:latest|mt5linux.managed=true,mt5linux.server-name=managed-1\n"
         )
-        with patch.object(cli, "_run_docker", return_value=mock_result) as mock:
+        with patch("mt5linux._docker_ops._run_docker", return_value=mock_result) as mock:
             containers = cli._get_managed_containers(all_containers=True)
             # Verify -a was passed
             call_args = mock.call_args[0][0]
@@ -285,12 +285,12 @@ class TestDockerCommandConstruction:
 
     @pytest.fixture
     def cli(self):
-        with patch.object(DockerCLI, "_check_docker", lambda self: None):
+        with patch("mt5linux._docker_ops.check_docker", lambda: None):
             return DockerCLI()
 
     def test_run_command_has_restart_policy(self, cli):
         """Test run command includes --restart unless-stopped."""
-        with patch.object(cli, "_run_docker") as mock_run:
+        with patch("mt5linux._docker_ops._run_docker") as mock_run:
             mock_run.return_value = MagicMock(returncode=0, stdout="abc123\n")
             with patch.object(cli, "_inspect_container", return_value={
                 "Name": "/test",
@@ -316,7 +316,7 @@ class TestDockerCommandConstruction:
 
     def test_run_command_has_managed_labels(self, cli):
         """Test run command includes managed labels."""
-        with patch.object(cli, "_run_docker") as mock_run:
+        with patch("mt5linux._docker_ops._run_docker") as mock_run:
             mock_run.return_value = MagicMock(returncode=0, stdout="abc123\n")
             with patch.object(cli, "_inspect_container", return_value={
                 "Name": "/test",
@@ -342,7 +342,7 @@ class TestDockerCommandConstruction:
 
     def test_run_command_no_rm_flag(self, cli):
         """Test run command does NOT include --rm flag."""
-        with patch.object(cli, "_run_docker") as mock_run:
+        with patch("mt5linux._docker_ops._run_docker") as mock_run:
             mock_run.return_value = MagicMock(returncode=0, stdout="abc123\n")
             with patch.object(cli, "_inspect_container", return_value={
                 "Name": "/test",
@@ -371,7 +371,7 @@ class TestSecretSuppression:
 
     @pytest.fixture
     def cli(self):
-        with patch.object(DockerCLI, "_check_docker", lambda self: None):
+        with patch("mt5linux._docker_ops.check_docker", lambda: None):
             return DockerCLI()
 
     def test_list_does_not_show_env_values(self, cli, capsys):
@@ -381,7 +381,7 @@ class TestSecretSuppression:
         mock_result.stdout = (
             "test|Up|0.0.0.0:32768->18812/tcp,0.0.0.0:32769->6080/tcp|lprett/mt5linux:latest|mt5linux.managed=true\n"
         )
-        with patch.object(cli, "_run_docker", return_value=mock_result):
+        with patch("mt5linux._docker_ops._run_docker", return_value=mock_result):
             cli.list_containers()
         captured = capsys.readouterr()
         assert "MT5_PASSWORD" not in captured.out
@@ -412,7 +412,7 @@ class TestDockerInspectParsing:
 
     @pytest.fixture
     def cli(self):
-        with patch.object(DockerCLI, "_check_docker", lambda self: None):
+        with patch("mt5linux._docker_ops.check_docker", lambda: None):
             return DockerCLI()
 
     def test_parse_ports_from_inspect(self, cli):

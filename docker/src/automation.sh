@@ -1,11 +1,14 @@
 #!/bin/sh
 set -e
 
+XDOTOOL="xdotool"
+export DISPLAY=:0
+
 toggle_algo_trading() {
-  WINDOW_ID=$(xdotool search --onlyvisible --classname terminal64.exe 2>/dev/null | head -n 1)
+  WINDOW_ID=$($XDOTOOL search --onlyvisible --classname terminal64.exe 2>/dev/null | head -n 1)
   [ -n "$WINDOW_ID" ] || return 1
-  xdotool windowfocus --sync "$WINDOW_ID"
-  xdotool key --clearmodifiers ctrl+e
+  $XDOTOOL windowfocus --sync "$WINDOW_ID"
+  $XDOTOOL key --clearmodifiers ctrl+e
 }
 
 algo_trading_automation() {
@@ -21,26 +24,26 @@ algo_trading_automation() {
 
 open_search_server_window() {
   while true; do
-    WINDOW_ID=$(xdotool search --classname terminal64.exe 2>/dev/null | head -n 1)
+    WINDOW_ID=$($XDOTOOL search --classname terminal64.exe 2>/dev/null | head -n 1)
     [ -n "$WINDOW_ID" ] && break
     sleep 0.1
   done
-  xdotool set_window $WINDOW_ID key Alt f a
+  $XDOTOOL set_window $WINDOW_ID key Alt f a
 }
 
 wait_teminal64_open() {
   while true; do
-    xdotool search --onlyvisible --classname "terminal64.exe" 2>/dev/null && return 0
+    $XDOTOOL search --onlyvisible --classname "terminal64.exe" 2>/dev/null && return 0
     sleep 1
   done
 }
 
 is_open_search_server_window() {
-  for WINDOW_ID in $(xdotool search --classname "terminal64.exe" 2>/dev/null); do
-    WINDOW_NAME=$(xdotool getwindowname $WINDOW_ID 2>/dev/null)
+  for WINDOW_ID in $($XDOTOOL search --classname "terminal64.exe" 2>/dev/null); do
+    WINDOW_NAME=$($XDOTOOL getwindowname $WINDOW_ID 2>/dev/null)
     if [ "$WINDOW_NAME" = "" ]; then
       # Filter out 1x1 placeholder windows
-      GEOM=$(xdotool getwindowgeometry $WINDOW_ID 2>/dev/null | grep -oE '[0-9]+x[0-9]+' | head -n1)
+      GEOM=$($XDOTOOL getwindowgeometry $WINDOW_ID 2>/dev/null | grep -oE '[0-9]+x[0-9]+' | head -n1)
       if [ -n "$GEOM" ] && [ "$GEOM" != "1x1" ]; then
         return 0
       fi
@@ -117,26 +120,26 @@ search_server_window() {
     done
   fi
   log_info "Server search: typing $SERVER_NAME"
-  xdotool mousemove $INPUT_ELEMENT click 1 type "$SERVER_NAME"
-  xdotool key Enter
+  $XDOTOOL mousemove $INPUT_ELEMENT click 1 type "$SERVER_NAME"
+  $XDOTOOL key Enter
   sleep 3
   close_search_server_window
 }
 
 close_search_server_window() {
   CANCEL_BUTTON="800 635"
-  xdotool mousemove $CANCEL_BUTTON click 1
+  $XDOTOOL mousemove $CANCEL_BUTTON click 1
 }
 
 update_manager_automation() {
   LATER_BUTTON="570 445"
   while true; do
     while true; do
-      UPDATE_WINDOW=$(xdotool search --onlyvisible --name "LiveUpdate" 2>/dev/null | head -n1)
+      UPDATE_WINDOW=$($XDOTOOL search --onlyvisible --name "LiveUpdate" 2>/dev/null | head -n1)
       [ -n "$UPDATE_WINDOW" ] && break
       sleep 1
     done
-    xdotool mousemove $LATER_BUTTON click 1
+    $XDOTOOL mousemove $LATER_BUTTON click 1
     sleep 300
   done
 }
@@ -148,37 +151,37 @@ login_automation() {
     while is_open_search_server_window >/dev/null; do
       sleep 1
     done
-    xdotool key alt+f+l
+    $XDOTOOL key alt+f+l
   fi
 
   while true; do
-    LOGIN_WINDOW_ID=$(xdotool search --onlyvisible --name "Login" 2>/dev/null | head -n1)
+    LOGIN_WINDOW_ID=$($XDOTOOL search --onlyvisible --name "Login" 2>/dev/null | head -n1)
     [ -z "$LOGIN_WINDOW_ID" ] && sleep 2 && continue
-    LOGIN_WINDOW_CLASSNAME=$(xdotool getwindowclassname $LOGIN_WINDOW_ID)
+    LOGIN_WINDOW_CLASSNAME=$($XDOTOOL getwindowclassname $LOGIN_WINDOW_ID)
     [ "$LOGIN_WINDOW_CLASSNAME" != "terminal64.exe" ] && sleep 1 && continue
 
-    xdotool windowfocus --sync "$LOGIN_WINDOW_ID"
+    $XDOTOOL windowfocus --sync "$LOGIN_WINDOW_ID"
     if [ -n "$MT5_LOGIN" ] && [ -n "$MT5_PASSWORD" ] && [ -n "$MT5_SERVER" ]; then
       # 1. Overwrite Login
-      xdotool key ctrl+a
-      xdotool type --clearmodifiers "$MT5_LOGIN"
-      xdotool key Tab
+      $XDOTOOL key ctrl+a
+      $XDOTOOL type --clearmodifiers "$MT5_LOGIN"
+      $XDOTOOL key Tab
       # 2. Overwrite Password
-      xdotool key ctrl+a
-      xdotool type --clearmodifiers "$MT5_PASSWORD"
-      xdotool key Tab Tab
+      $XDOTOOL key ctrl+a
+      $XDOTOOL type --clearmodifiers "$MT5_PASSWORD"
+      $XDOTOOL key Tab Tab
       # 3. Overwrite Server
-      xdotool key ctrl+a
-      xdotool type --clearmodifiers "$MT5_SERVER"
+      $XDOTOOL key ctrl+a
+      $XDOTOOL type --clearmodifiers "$MT5_SERVER"
       # 4. Press OK
-      xdotool key Tab
-      xdotool key Enter
+      $XDOTOOL key Tab
+      $XDOTOOL key Enter
     else
       # Press CANCEL
-      xdotool key Tab Tab Tab Tab Tab Enter
+      $XDOTOOL key Tab Tab Tab Tab Tab Enter
     fi
 
-    while [ -n "$(xdotool search --onlyvisible --name "Login" 2>/dev/null | head -n1)" ]; do
+    while [ -n "$($XDOTOOL search --onlyvisible --name "Login" 2>/dev/null | head -n1)" ]; do
       sleep 1
     done
   done
