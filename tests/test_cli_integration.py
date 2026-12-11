@@ -33,11 +33,12 @@ class TestCLIIntegration:
     def test_run_happy_path(self, cli, mock_docker):
         """Test run command happy path."""
         # Mock: check for existing container (none)
-        # Mock: pull image
+        # Mock: image missing locally, then pull image
         # Mock: run container
         # Mock: inspect container
         mock_docker.side_effect = [
             MagicMock(returncode=0, stdout=""),  # ps -a check (no existing)
+            MagicMock(returncode=1, stdout=""),  # image inspect (missing)
             MagicMock(returncode=0, stdout=""),  # pull
             MagicMock(returncode=0, stdout="container-id\n"),  # run
             MagicMock(returncode=0, stdout=json.dumps({
@@ -64,7 +65,7 @@ class TestCLIIntegration:
 
         assert result == 0
         # Verify docker run was called with correct args
-        run_call = mock_docker.call_args_list[2]
+        run_call = mock_docker.call_args_list[3]
         args = run_call[0][0]
         assert "run" in args
         assert "--restart" in args
@@ -98,6 +99,7 @@ class TestCLIIntegration:
         """Test run command fails on pull failure."""
         mock_docker.side_effect = [
             MagicMock(returncode=0, stdout=""),  # ps -a check (no existing)
+            MagicMock(returncode=1, stdout=""),  # image inspect (missing)
             MagicMock(returncode=1, stderr="pull failed"),  # pull fails
         ]
 
@@ -115,6 +117,7 @@ class TestCLIIntegration:
         """Test run command fails on container creation failure."""
         mock_docker.side_effect = [
             MagicMock(returncode=0, stdout=""),  # ps -a check
+            MagicMock(returncode=1, stdout=""),  # image inspect (missing)
             MagicMock(returncode=0, stdout=""),  # pull
             MagicMock(returncode=1, stderr="creation failed"),  # run fails
         ]
@@ -157,6 +160,32 @@ class TestCLIIntegration:
         # Should not have called pull: ps, run, inspect, exec = 4 calls
         assert mock_docker.call_count == 4
 
+    def test_run_skips_pull_when_image_exists_locally(self, cli, mock_docker):
+        """Do not pull when the image already exists locally."""
+        mock_docker.side_effect = [
+            MagicMock(returncode=0, stdout=""),  # ps -a check
+            MagicMock(returncode=0, stdout=""),  # image inspect (exists)
+            MagicMock(returncode=0, stdout="container-id\n"),  # run
+            MagicMock(returncode=0, stdout=json.dumps({
+                "Name": "/test-run",
+                "NetworkSettings": {"Ports": {}},
+                "Config": {"Labels": {"mt5linux.managed": "true"}},
+            })),  # inspect
+            MagicMock(returncode=0, stdout=""),  # exec -d
+        ]
+
+        result = cli.run(
+            name="test-run", tag="latest", rpyc_port=None, novnc_port=None,
+            novnc_ws_port=None, vnc_port=None, mt5_login=None, mt5_password=None,
+            mt5_server=None, ui_password=None, host="0.0.0.0",
+            pull=True
+        )
+
+        assert result == 0
+        docker_commands = [call.args[0] for call in mock_docker.call_args_list]
+        assert ["image", "inspect", "lprett/mt5linux:latest"] in docker_commands
+        assert ["pull", "lprett/mt5linux:latest"] not in docker_commands
+
     def test_compose_up_happy_path(self, cli, mock_docker, tmp_path):
         """Test compose up happy path with multiple servers."""
         # Create a test YAML file
@@ -169,7 +198,7 @@ servers:
     mt5_login: "67890"
 """)
 
-        # Mock sequence for each server: pull, run, inspect, exec -d
+        # Mock sequence for each server: image inspect (missing), pull, run, inspect, exec -d
         exec_response = MagicMock(returncode=0, stdout="")
         inspect_response = MagicMock(returncode=0, stdout=json.dumps({
             "NetworkSettings": {
@@ -181,10 +210,12 @@ servers:
             "Config": {"Labels": {"mt5linux.managed": "true"}},
         }))
         mock_docker.side_effect = [
+            MagicMock(returncode=1, stdout=""),  # image inspect server1 (missing)
             MagicMock(returncode=0, stdout=""),  # pull server1
             MagicMock(returncode=0, stdout="container-id-1\n"),  # run server1
             inspect_response,  # inspect server1
             exec_response,  # exec -d server1
+            MagicMock(returncode=1, stdout=""),  # image inspect server2 (missing)
             MagicMock(returncode=0, stdout=""),  # pull server2
             MagicMock(returncode=0, stdout="container-id-2\n"),  # run server2
             inspect_response,  # inspect server2
@@ -194,7 +225,7 @@ servers:
         result = cli.compose_up(str(yaml_file), pull=True)
 
         assert result == 0
-        assert mock_docker.call_count == 8
+        assert mock_docker.call_count == 10
 
     def test_compose_up_no_pull(self, cli, mock_docker, tmp_path):
         """Test compose up with --no-pull."""
@@ -224,6 +255,31 @@ servers:
 
         assert result == 0
         assert mock_docker.call_count == 3
+
+    def test_compose_up_skips_pull_when_image_exists_locally(self, cli, mock_docker, tmp_path):
+        """Compose up should not pull an image that already exists locally."""
+        yaml_file = tmp_path / "compose.yml"
+        yaml_file.write_text("""
+servers:
+  server1: {}
+""")
+
+        mock_docker.side_effect = [
+            MagicMock(returncode=0, stdout=""),  # image inspect (exists)
+            MagicMock(returncode=0, stdout="container-id-1\n"),  # run
+            MagicMock(returncode=0, stdout=json.dumps({
+                "NetworkSettings": {"Ports": {}},
+                "Config": {"Labels": {"mt5linux.managed": "true"}},
+            })),  # inspect
+            MagicMock(returncode=0, stdout=""),  # exec -d
+        ]
+
+        result = cli.compose_up(str(yaml_file), pull=True)
+
+        assert result == 0
+        docker_commands = [call.args[0] for call in mock_docker.call_args_list]
+        assert ["image", "inspect", "lprett/mt5linux:latest"] in docker_commands
+        assert ["pull", "lprett/mt5linux:latest"] not in docker_commands
 
     def test_compose_up_interpolates_env_file(
         self, cli, mock_docker, tmp_path, monkeypatch, capsys
