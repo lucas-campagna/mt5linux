@@ -76,6 +76,13 @@ class Runtime(ABC):
             "Subclasses must implement _create_controlled_container_file()"
         )
 
+    @abstractmethod
+    def _get_published_port(self, name: str, container_port: int) -> Optional[int]:
+        """Return the host port published for a container port."""
+        raise NotImplementedError(
+            "Subclasses must implement _get_published_port()"
+        )
+
     def __del__(self):
         if not self.__dict__.get("_cleanup_started", False):
             self._cleanup_container()
@@ -261,7 +268,9 @@ class Runtime(ABC):
         container = self._get_container_by_port(port)
         if container:
             self._name = container
-            self._port = port
+            # Get the actual published host port for container port 18812
+            published_port = self._get_published_port(container, 18812)
+            self._port = published_port if published_port is not None else port
             self._ui_port = None
             self._vnc_port = vnc_port
             self._create_connection_file()
@@ -274,7 +283,9 @@ class Runtime(ABC):
             print(f"Container '{stopped}' found stopped, starting it...")
             if self._start_existing_container(stopped):
                 self._name = stopped
-                self._port = port
+                # Get the actual published host port for container port 18812
+                published_port = self._get_published_port(stopped, 18812)
+                self._port = published_port if published_port is not None else port
                 self._ui_port = None
                 self._vnc_port = vnc_port
                 self._create_connection_file()
