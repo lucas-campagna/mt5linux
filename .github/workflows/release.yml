@@ -55,6 +55,10 @@ jobs:
         if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'update-server')
         run: echo "NEEDS_SERVER_TAG=true" >> $GITHUB_ENV
 
+      - name: Check for update-homebrew label
+        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'update-homebrew')
+        run: echo "NEEDS_HOMEBREW_BUMP=true" >> $GITHUB_ENV
+
       - name: Fail if no bump type
         if: github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'major') == false && contains(github.event.pull_request.labels.*.name, 'minor') == false && contains(github.event.pull_request.labels.*.name, 'patch') == false)
         run: |
@@ -129,3 +133,15 @@ jobs:
           if echo "$labels" | grep -q '"name":"update-server"'; then
             gh workflow run build-server.yml --field version=${{ env.NEW_VERSION }}
           fi
+
+      - name: Bump Homebrew formula
+        if: github.event_name == 'pull_request' && env.NEEDS_HOMEBREW_BUMP == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOMEBREW_TAP_REPO: lucas-campagna/homebrew-mt5linux
+        run: |
+          gh workflow run --repo ${{ env.HOMEBREW_TAP_REPO }} bump-formula.yml \
+            --field formula=mt5linux \
+            --field version=${{ env.NEW_VERSION }} \
+            --field url=https://github.com/${{ github.repository }}/releases/download/${{ env.NEW_VERSION }}/mt5linux \
+            --field sha256=$(curl -sL https://github.com/${{ github.repository }}/releases/download/${{ env.NEW_VERSION }}/mt5linux | sha256sum | cut -d' ' -f1)

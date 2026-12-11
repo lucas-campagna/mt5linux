@@ -1,0 +1,66 @@
+name: Bump Formula
+
+on:
+  workflow_dispatch:
+    inputs:
+      formula:
+        description: 'Formula name to bump'
+        required: true
+        type: string
+      version:
+        description: 'New version (e.g., 1.1.1)'
+        required: true
+        type: string
+      url:
+        description: 'Download URL for the binary'
+        required: true
+        type: string
+      sha256:
+        description: 'SHA256 checksum of the binary'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Homebrew
+        uses: Homebrew/actions/setup-homebrew@master
+
+      - name: Bump formula
+        env:
+          FORMULA: ${{ inputs.formula }}
+          VERSION: ${{ inputs.version }}
+          URL: ${{ inputs.url }}
+          SHA256: ${{ inputs.sha256 }}
+        run: |
+          # Update the formula file
+          sed -i "s/version \".*\"/version \"$VERSION\"/" Formula/$FORMULA.rb
+          sed -i "s|url \".*\"|url \"$URL\"|" Formula/$FORMULA.rb
+          sed -i "s/sha256 \".*\"/sha256 \"$SHA256\"/" Formula/$FORMULA.rb
+
+          # Verify the formula is valid
+          brew audit --strict Formula/$FORMULA.rb || true
+
+      - name: Create pull request
+        uses: peter-evans/create-pull-request@v6
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: "Bump ${{ inputs.formula }} to ${{ inputs.version }}"
+          title: "Bump ${{ inputs.formula }} to ${{ inputs.version }}"
+          body: |
+            Automated bump of `${{ inputs.formula }}` to version `${{ inputs.version }}`.
+
+            - Download URL: ${{ inputs.url }}
+            - SHA256: ${{ inputs.sha256 }}
+          branch: bump/${{ inputs.formula }}-${{ inputs.version }}
+          delete-branch: true

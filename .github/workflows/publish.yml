@@ -6,6 +6,11 @@ on:
       - '[0-9]+.[0-9]+.[0-9]+'
   workflow_dispatch:
 
+permissions:
+  id-token: write      # Required for SLSA provenance and Cosign keyless signing
+  contents: write      # Required for creating releases
+  attestations: write  # Required for SLSA provenance
+
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -25,8 +30,115 @@ jobs:
       - name: Build package
         run: python -m build
 
+      # SLSA Provenance Generation
+      - name: Generate SLSA provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*
+
+      # SBOM Generation (CycloneDX + SPDX)
+      - name: Generate SBOM
+        uses: anchore/sbom-action@v3
+        with:
+          path: dist/
+          format: "cyclonedx-json,spdx-json"
+          output-file: sbom
+
+      # Cosign Keyless Signing
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3
+        with:
+          cosign-release: 'latest'
+
+      - name: Sign distribution artifacts
+        env:
+          COSIGN_EXPERIMENTAL: 'true'
+        run: |
+          cosign sign-blob --yes --output-signature dist/mt5linux-${{ github.ref_name }}.sig dist/*
+          cosign sign-blob --yes --output-signature dist/mt5linux-${{ github.ref_name }}.pem.sig --type=dsse dist/*
+
+      # Upload provenance, SBOM, and signatures as release assets
+      - name: Create GitHub Release (if not exists)
+        uses: softprops/action-gh-release@v1
+        if: github.event_name == 'push'
+        with:
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist/*
+            sbom.*
+            *.sig
+
       - name: Publish to PyPI
         env:
           TWINE_USERNAME: __token__
           TWINE_PASSWORD: ${{ secrets.PYPI_TOKEN }}
         run: twine upload dist/*
+
+  # Build Linux PyInstaller binary
+  build-linux-binary:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      attestations: write
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller 'rpyc>=6.0.0,<7' numpy plumbum pyparsing
+
+      - name: Build Linux binary with PyInstaller
+        run: |
+          pyinstaller --name mt5linux --onefile \
+            --hidden-import=rpyc \
+            --hidden-import=numpy \
+            --hidden-import=plumbum \
+            --hidden-import=pyparsing \
+            --hidden-import=MetaTrader5 \
+            mt5linux/__main__.py
+
+      # SLSA Provenance Generation
+      - name: Generate SLSA provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/mt5linux
+
+      # SBOM Generation
+      - name: Generate SBOM
+        uses: anchore/sbom-action@v3
+        with:
+          path: dist/mt5linux
+          format: "cyclonedx-json,spdx-json"
+          output-file: sbom
+
+      # Cosign Keyless Signing
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3
+        with:
+          cosign-release: 'latest'
+
+      - name: Sign Linux binary
+        env:
+          COSIGN_EXPERIMENTAL: 'true'
+        run: |
+          cosign sign-blob --yes --output-signature dist/mt5linux.sig dist/mt5linux
+          cosign sign-blob --yes --output-signature dist/mt5linux.pem.sig --type=dsse dist/mt5linux
+
+      - name: Upload Linux binary to Release
+        uses: softprops/action-gh-release@v1
+        if: github.event_name == 'push'
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: |
+            dist/mt5linux
+            dist/mt5linux.sig
+            dist/mt5linux.pem.sig
+            sbom.*

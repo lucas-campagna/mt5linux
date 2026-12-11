@@ -11,9 +11,17 @@ on:
     tags:
       - 'server-*'
 
+permissions:
+  id-token: write           # Required for SLSA provenance and Cosign keyless signing
+  contents: write           # Required for creating releases
+  attestations: write       # Required for SLSA provenance
+
 jobs:
   build:
     runs-on: windows-latest
+    permissions:
+      id-token: write
+      attestations: write
 
     steps:
       - name: Checkout
@@ -37,16 +45,50 @@ jobs:
         run: |
           pyinstaller --name mt5server --onefile --additional-hooks-dir=. --hidden-import=MetaTrader5 --hidden-import=numpy mt5linux/__main__.py
 
+      # SLSA Provenance Generation
+      - name: Generate SLSA provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/mt5server.exe
+
+      # SBOM Generation (CycloneDX + SPDX)
+      - name: Generate SBOM
+        uses: anchore/sbom-action@v3
+        with:
+          path: dist/mt5server.exe
+          format: "cyclonedx-json,spdx-json"
+          output-file: sbom
+
+      # Cosign Keyless Signing
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3
+        with:
+          cosign-release: 'latest'
+
+      - name: Sign mt5server.exe
+        env:
+          COSIGN_EXPERIMENTAL: 'true'
+        run: |
+          cosign sign-blob --yes --output-signature dist/mt5server.exe.sig dist/mt5server.exe
+          cosign sign-blob --yes --output-signature dist/mt5server.exe.pem.sig --type=dsse dist/mt5server.exe
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: mt5server
-          path: dist/mt5server.exe
+          path: |
+            dist/mt5server.exe
+            dist/mt5server.exe.sig
+            dist/mt5server.exe.pem.sig
+            sbom.*
 
   release:
     needs: build
     if: startsWith(github.ref, 'refs/tags/server-') || github.event.inputs.version != ''
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: write
 
     steps:
       - uses: actions/checkout@v4
@@ -63,7 +105,11 @@ jobs:
         if: github.event.inputs.version == ''
         uses: softprops/action-gh-release@v1
         with:
-          files: dist/mt5server.exe
+          files: |
+            dist/mt5server.exe
+            dist/mt5server.exe.sig
+            dist/mt5server.exe.pem.sig
+            dist/sbom.*
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -73,4 +119,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "server-${{ github.event.inputs.version }}" dist/mt5server.exe --generate-notes
+          gh release create "server-${{ github.event.inputs.version }}" \
+            dist/mt5server.exe \
+            dist/mt5server.exe.sig \
+            dist/mt5server.exe.pem.sig \
+            dist/sbom.* \
+            --generate-notes

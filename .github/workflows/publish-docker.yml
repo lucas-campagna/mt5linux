@@ -11,11 +11,15 @@ on:
         required: true
         type: string
 
+permissions:
+  id-token: write           # Required for Cosign keyless signing
+  contents: read            # Required for checkout
+  packages: write           # Required for pushing to GHCR
+  attestations: write       # Required for SLSA provenance
+
 jobs:
   publish:
     runs-on: ubuntu-latest
-    permissions:
-      packages: write
     steps:
       - uses: actions/checkout@v4
 
@@ -46,21 +50,89 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Extract metadata
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: |
-            lprett/mt5linux
-            ghcr.io/${{ github.repository }}
-          tags: |
-            type=raw,value=latest
-            type=raw,value=${{ env.VERSION }}
-
-      - name: Build and push
+      # Build and push default (Alpine) variant
+      - name: Build and push default variant
+        id: build-default
         uses: docker/build-push-action@v6
         with:
           context: ./docker
+          target: runtime
           push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          tags: |
+            lprett/mt5linux:latest
+            lprett/mt5linux:${{ env.VERSION }}
+            ghcr.io/${{ github.repository }}:latest
+            ghcr.io/${{ github.repository }}:${{ env.VERSION }}
+          platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Build and push slim variant (Alpine-based)
+      - name: Build and push slim variant
+        id: build-slim
+        uses: docker/build-push-action@v6
+        with:
+          context: ./docker
+          target: slim
+          push: true
+          tags: |
+            lprett/mt5linux:latest-slim
+            lprett/mt5linux:${{ env.VERSION }}-slim
+            ghcr.io/${{ github.repository }}:latest-slim
+            ghcr.io/${{ github.repository }}:${{ env.VERSION }}-slim
+          platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Build and push distroless variant (Debian-based)
+      - name: Build and push distroless variant
+        id: build-distroless
+        uses: docker/build-push-action@v6
+        with:
+          context: ./docker
+          target: distroless
+          push: true
+          tags: |
+            lprett/mt5linux:latest-distroless
+            lprett/mt5linux:${{ env.VERSION }}-distroless
+            ghcr.io/${{ github.repository }}:latest-distroless
+            ghcr.io/${{ github.repository }}:${{ env.VERSION }}-distroless
+          platforms: linux/amd64,linux/arm64
+          provenance: true
+          sbom: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Cosign keyless signing
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3
+        with:
+          cosign-release: 'latest'
+
+      - name: Sign default variant
+        env:
+          COSIGN_EXPERIMENTAL: 'true'
+          DIGEST: ${{ steps.build-default.outputs.digest }}
+        run: |
+          cosign sign --yes lprett/mt5linux@${DIGEST}
+          cosign sign --yes ghcr.io/${{ github.repository }}@${DIGEST}
+
+      - name: Sign slim variant
+        env:
+          COSIGN_EXPERIMENTAL: 'true'
+          DIGEST: ${{ steps.build-slim.outputs.digest }}
+        run: |
+          cosign sign --yes lprett/mt5linux@${DIGEST}
+          cosign sign --yes ghcr.io/${{ github.repository }}@${DIGEST}
+
+      - name: Sign distroless variant
+        env:
+          COSIGN_EXPERIMENTAL: 'true'
+          DIGEST: ${{ steps.build-distroless.outputs.digest }}
+        run: |
+          cosign sign --yes lprett/mt5linux@${DIGEST}
+          cosign sign --yes ghcr.io/${{ github.repository }}@${DIGEST}
