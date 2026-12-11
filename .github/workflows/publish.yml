@@ -43,6 +43,7 @@ jobs:
           path: dist/
           format: "cyclonedx-json"
           output-file: sbom-cyclonedx
+          upload-release-assets: false
 
       # SBOM Generation (SPDX)
       - name: Generate SPDX SBOM
@@ -51,6 +52,7 @@ jobs:
           path: dist/
           format: "spdx-json"
           output-file: sbom-spdx
+          upload-release-assets: false
 
       # Cosign Keyless Signing
       - name: Install Cosign
@@ -126,6 +128,7 @@ jobs:
           path: dist/
           format: "cyclonedx-json"
           output-file: sbom-cyclonedx
+          upload-release-assets: false
 
       # SBOM Generation (SPDX)
       - name: Generate SPDX SBOM
@@ -134,6 +137,7 @@ jobs:
           path: dist/
           format: "spdx-json"
           output-file: sbom-spdx
+          upload-release-assets: false
 
       # Cosign Keyless Signing
       - name: Install Cosign
