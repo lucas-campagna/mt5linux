@@ -63,7 +63,7 @@ jobs:
             lprett/mt5linux:${{ env.VERSION }}
             ghcr.io/${{ github.repository }}:latest
             ghcr.io/${{ github.repository }}:${{ env.VERSION }}
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/amd64
           provenance: true
           sbom: true
           cache-from: type=gha
@@ -82,7 +82,7 @@ jobs:
             lprett/mt5linux:${{ env.VERSION }}-slim
             ghcr.io/${{ github.repository }}:latest-slim
             ghcr.io/${{ github.repository }}:${{ env.VERSION }}-slim
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/amd64
           provenance: true
           sbom: true
           cache-from: type=gha
@@ -101,7 +101,7 @@ jobs:
             lprett/mt5linux:${{ env.VERSION }}-distroless
             ghcr.io/${{ github.repository }}:latest-distroless
             ghcr.io/${{ github.repository }}:${{ env.VERSION }}-distroless
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/amd64
           provenance: true
           sbom: true
           cache-from: type=gha
