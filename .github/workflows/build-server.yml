@@ -55,7 +55,7 @@ jobs:
       - name: Generate CycloneDX SBOM
         uses: anchore/sbom-action@v0
         with:
-          path: dist/mt5server.exe
+          path: dist/
           format: "cyclonedx-json"
           output-file: sbom-cyclonedx
           upload-release-assets: false
@@ -64,7 +64,7 @@ jobs:
       - name: Generate SPDX SBOM
         uses: anchore/sbom-action@v0
         with:
-          path: dist/mt5server.exe
+          path: dist/
           format: "spdx-json"
           output-file: sbom-spdx
           upload-release-assets: false
