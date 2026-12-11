@@ -44,7 +44,7 @@ def test_builtin_defaults_are_used_without_env_file(mocked_container_manager):
         mt5_server=None,
         ui_port=None,
         ui_password=None,
-        ui_host="0.0.0.0",
+        ui_host="localhost",  # Now derived from host
         vnc_port=None,
         materialized=True,
         autostart=False,
@@ -89,7 +89,7 @@ AUTOSTART=yes
         mt5_server="demo-server",
         ui_port=6080,
         ui_password="ui-secret",
-        ui_host="192.0.2.10",
+        ui_host="env-host",  # Now derived from host (HOST takes precedence over UI_HOST)
         vnc_port=5902,
         materialized=False,
         autostart=True,

@@ -11,7 +11,6 @@ _DEFAULTS = {
     "timeout": 300,
     "engine": "auto",
     "image_tag": "latest",
-    "ui_host": "0.0.0.0",
     "vnc_port": None,
     "search_on_init": True,
     "materialized": True,
@@ -53,6 +52,10 @@ def _resolve_config(parameters):
         else {}
     )
 
+    # Map legacy UI_HOST to host for backward compatibility
+    if "UI_HOST" in env_values and "HOST" not in env_values:
+        env_values["HOST"] = env_values["UI_HOST"]
+
     resolved = {}
     for name, value in parameters.items():
         if value is not None:
@@ -83,7 +86,6 @@ class MetaTrader5(object):
         mt5_server: str | None = None,
         ui_port: int | None = None,
         ui_password: str | None = None,
-        ui_host: str | None = None,
         vnc_port: int | None = None,
         search_on_init: bool | None = None,
         materialized: bool | None = None,
@@ -102,6 +104,7 @@ class MetaTrader5(object):
                 If a managed container name is provided and port is not explicitly set,
                 the container's published RPyC port and search_on_init setting are
                 resolved automatically from Docker metadata.
+                This host is also used for UI (noVNC) binding.
             port: int
                 Port for RPyC connection. Default = 18812.
                 When host is a managed container name, this is resolved automatically
@@ -127,8 +130,6 @@ class MetaTrader5(object):
                 Default = None (auto-select)
             ui_password: str, optional
                 UI password for the container. Default = None (no password)
-            ui_host: str
-                UI (noVNC) host. Default = 0.0.0.0
             vnc_port: int, optional
                 Published VNC/WebSocket host port. Default = None (auto-select)
             search_on_init: bool
@@ -149,7 +150,6 @@ class MetaTrader5(object):
         """
         # Check if host is a managed container name (server-name lookup)
         # Only apply when host is provided but port is not explicitly set
-        resolved_host = host
         resolved_port = port
         resolved_search_on_init = search_on_init
         resolved_mt5_login = mt5_login
@@ -161,8 +161,9 @@ class MetaTrader5(object):
             docker_info = resolve_server_name(host)
             if docker_info is not None:
                 # Found a managed container with this name
-                resolved_host = docker_info["host"]
-                resolved_port = docker_info["port"]
+                # Use Docker metadata for host/port
+                host = docker_info["host"]
+                port = docker_info["port"]
                 # Use Docker metadata for search_on_init if not explicitly provided
                 if search_on_init is None:
                     resolved_search_on_init = docker_info["search_on_init"]
@@ -174,10 +175,12 @@ class MetaTrader5(object):
                 if mt5_server is None:
                     resolved_mt5_server = docker_info.get("mt5_server")
 
+        # Pass original host/port (which may be None) to _resolve_config
+        # _resolve_config will apply .env values and defaults
         config = _resolve_config(
             {
-                "host": resolved_host,
-                "port": resolved_port,
+                "host": host,
+                "port": port,
                 "timeout": timeout,
                 "engine": engine,
                 "image_tag": image_tag,
@@ -186,13 +189,15 @@ class MetaTrader5(object):
                 "mt5_server": resolved_mt5_server,
                 "ui_port": ui_port,
                 "ui_password": ui_password,
-                "ui_host": ui_host,
+                "ui_host": None,  # Will be set from resolved host below
                 "vnc_port": vnc_port,
                 "search_on_init": resolved_search_on_init,
                 "materialized": materialized,
                 "autostart": autostart,
             }
         )
+        # ui_host defaults to resolved host value (or "localhost")
+        config["ui_host"] = config["host"]
         self._mt5_login = config["mt5_login"]
         self._mt5_password = config["mt5_password"]
         self._mt5_server = config["mt5_server"]
@@ -231,7 +236,27 @@ class MetaTrader5(object):
         return self._autostart
 
     def __del__(self):
-        pass
+        """Clean up container when instance is destroyed."""
+        if getattr(self, "_autostart", False) and hasattr(self, "_container"):
+            try:
+                self._container.stop()
+                self._container.remove()
+            except Exception:
+                pass  # Ignore errors during cleanup
+
+    def __enter__(self):
+        """Support for context manager pattern: with MetaTrader5(...) as mt5:"""
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        """Clean up on context exit."""
+        if self._autostart and hasattr(self, "_container"):
+            try:
+                self._container.stop()
+                self._container.remove()
+            except Exception:
+                pass
+        return False
 
     def initialize(self, *args, **kwargs):
         r"""
@@ -518,7 +543,15 @@ class MetaTrader5(object):
 
         """
         code = f"mt5.shutdown(*{args},**{kwargs})"
-        return self._container.eval(code)
+        result = self._container.eval(code)
+        # If we autostarted the container, stop and remove it on shutdown
+        if self._autostart and hasattr(self, "_container"):
+            try:
+                self._container.stop()
+                self._container.remove()
+            except Exception:
+                pass  # Ignore errors during cleanup
+        return result
 
     def version(self, *args, **kwargs):
         r"""
