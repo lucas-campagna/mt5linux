@@ -154,6 +154,12 @@ login_automation() {
     $XDOTOOL key alt+f+l
   fi
 
+  # Check if already logged in by looking for terminal window with account info
+  if is_already_logged_in >/dev/null; then
+    log_info "MT5 already logged in, skipping login automation"
+    return 0
+  fi
+
   while true; do
     LOGIN_WINDOW_ID=$($XDOTOOL search --onlyvisible --name "Login" 2>/dev/null | head -n1)
     [ -z "$LOGIN_WINDOW_ID" ] && sleep 2 && continue
@@ -185,6 +191,24 @@ login_automation() {
       sleep 1
     done
   done
+}
+
+is_already_logged_in() {
+  if [ -z "$MT5_LOGIN" ] || [ -z "$MT5_SERVER" ]; then
+    return 1
+  fi
+  for WINDOW_ID in $($XDOTOOL search --classname "terminal64.exe" 2>/dev/null); do
+    WINDOW_NAME=$($XDOTOOL getwindowname $WINDOW_ID 2>/dev/null)
+    if [ -n "$WINDOW_NAME" ]; then
+      # Check if window name contains both login and server (indicates already logged in)
+      case "$WINDOW_NAME" in
+        *"$MT5_LOGIN"*"$MT5_SERVER"*|*"$MT5_SERVER"*"$MT5_LOGIN"*)
+          return 0
+          ;;
+      esac
+    fi
+  done
+  return 1
 }
 
 init_wine() {
