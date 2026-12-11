@@ -20,9 +20,10 @@ mt5linux --help
 mt5linux run
 ```
 
-This pulls `lprett/mt5linux:latest` and creates a managed container with a
-Docker-generated name. Host ports are assigned automatically so multiple
-containers can run concurrently. Use `mt5linux run --help` for all options.
+This creates a managed container with a Docker-generated name. If the selected
+`lprett/mt5linux:<tag>` image is not available locally, mt5linux pulls it first.
+Host ports are assigned automatically so multiple containers can run concurrently.
+Use `mt5linux run --help` for all options.
 
 Common options:
 
@@ -37,7 +38,7 @@ Common options:
 | `--mt5-login`, `--mt5-password`, `--mt5-server` | Configure MT5 auto-login | Unset |
 | `--ui-password` | Set the noVNC password | Unset |
 | `--host` | Host advertised by the UI/WebSocket configuration | `0.0.0.0` |
-| `--no-pull` | Use the locally available image without pulling | Pull |
+| `--no-pull` | Do not pull the image, even if it is missing locally | Pull only when missing locally |
 
 The image repository is fixed; choose an image version with `--tag`, not an
 arbitrary image name. When all three MT5 credentials are provided, server search
@@ -54,8 +55,8 @@ mt5linux compose down
 
 Without `-f/--file`, both commands use `mt5linux.yml` in the current working
 directory. To select a different file, use `mt5linux compose up -f other.yml`
-or `mt5linux compose down --file other.yml`. `compose up` pulls images by
-default; add `--no-pull` to skip pulling.
+or `mt5linux compose down --file other.yml`. `compose up` pulls an image only
+when its selected tag is missing locally; add `--no-pull` to skip pulling.
 
 Each key under `servers:` becomes a container name. Create a local `.env` file
 in the **current working directory**, keep it out of version control, and
