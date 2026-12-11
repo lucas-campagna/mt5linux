@@ -36,13 +36,21 @@ jobs:
         with:
           subject-path: dist/*
 
-      # SBOM Generation (CycloneDX + SPDX)
-      - name: Generate SBOM
+      # SBOM Generation (CycloneDX)
+      - name: Generate CycloneDX SBOM
         uses: anchore/sbom-action@v0
         with:
           path: dist/
-          format: "cyclonedx-json,spdx-json"
-          output-file: sbom
+          format: "cyclonedx-json"
+          output-file: sbom-cyclonedx
+
+      # SBOM Generation (SPDX)
+      - name: Generate SPDX SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          path: dist/
+          format: "spdx-json"
+          output-file: sbom-spdx
 
       # Cosign Keyless Signing
       - name: Install Cosign
@@ -66,7 +74,7 @@ jobs:
           generate_release_notes: true
           files: |
             dist/*
-            sbom.*
+            sbom-*
             *.sig
 
       - name: Publish to PyPI
@@ -111,13 +119,21 @@ jobs:
         with:
           subject-path: dist/mt5linux
 
-      # SBOM Generation
-      - name: Generate SBOM
+      # SBOM Generation (CycloneDX)
+      - name: Generate CycloneDX SBOM
         uses: anchore/sbom-action@v0
         with:
           path: dist/mt5linux
-          format: "cyclonedx-json,spdx-json"
-          output-file: sbom
+          format: "cyclonedx-json"
+          output-file: sbom-cyclonedx
+
+      # SBOM Generation (SPDX)
+      - name: Generate SPDX SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          path: dist/mt5linux
+          format: "spdx-json"
+          output-file: sbom-spdx
 
       # Cosign Keyless Signing
       - name: Install Cosign
@@ -141,4 +157,4 @@ jobs:
             dist/mt5linux
             dist/mt5linux.sig
             dist/mt5linux.pem.sig
-            sbom.*
+            sbom-*

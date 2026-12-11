@@ -51,13 +51,21 @@ jobs:
         with:
           subject-path: dist/mt5server.exe
 
-      # SBOM Generation (CycloneDX + SPDX)
-      - name: Generate SBOM
+      # SBOM Generation (CycloneDX)
+      - name: Generate CycloneDX SBOM
         uses: anchore/sbom-action@v0
         with:
           path: dist/mt5server.exe
-          format: "cyclonedx-json,spdx-json"
-          output-file: sbom
+          format: "cyclonedx-json"
+          output-file: sbom-cyclonedx
+
+      # SBOM Generation (SPDX)
+      - name: Generate SPDX SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          path: dist/mt5server.exe
+          format: "spdx-json"
+          output-file: sbom-spdx
 
       # Cosign Keyless Signing
       - name: Install Cosign
@@ -80,7 +88,7 @@ jobs:
             dist/mt5server.exe
             dist/mt5server.exe.sig
             dist/mt5server.exe.pem.sig
-            sbom.*
+            sbom-*
 
   release:
     needs: build
@@ -109,7 +117,7 @@ jobs:
             dist/mt5server.exe
             dist/mt5server.exe.sig
             dist/mt5server.exe.pem.sig
-            dist/sbom.*
+            dist/sbom-*
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -123,5 +131,5 @@ jobs:
             dist/mt5server.exe \
             dist/mt5server.exe.sig \
             dist/mt5server.exe.pem.sig \
-            dist/sbom.* \
+            dist/sbom-* \
             --generate-notes
