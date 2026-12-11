@@ -152,6 +152,9 @@ class MetaTrader5(object):
         resolved_host = host
         resolved_port = port
         resolved_search_on_init = search_on_init
+        resolved_mt5_login = mt5_login
+        resolved_mt5_password = mt5_password
+        resolved_mt5_server = mt5_server
 
         if host is not None and port is None:
             # Potential server-name lookup: host provided without explicit port
@@ -163,6 +166,13 @@ class MetaTrader5(object):
                 # Use Docker metadata for search_on_init if not explicitly provided
                 if search_on_init is None:
                     resolved_search_on_init = docker_info["search_on_init"]
+                # Use Docker metadata for MT5 credentials if not explicitly provided
+                if mt5_login is None:
+                    resolved_mt5_login = docker_info.get("mt5_login")
+                if mt5_password is None:
+                    resolved_mt5_password = docker_info.get("mt5_password")
+                if mt5_server is None:
+                    resolved_mt5_server = docker_info.get("mt5_server")
 
         config = _resolve_config(
             {
@@ -171,9 +181,9 @@ class MetaTrader5(object):
                 "timeout": timeout,
                 "engine": engine,
                 "image_tag": image_tag,
-                "mt5_login": mt5_login,
-                "mt5_password": mt5_password,
-                "mt5_server": mt5_server,
+                "mt5_login": resolved_mt5_login,
+                "mt5_password": resolved_mt5_password,
+                "mt5_server": resolved_mt5_server,
                 "ui_port": ui_port,
                 "ui_password": ui_password,
                 "ui_host": ui_host,

@@ -17,6 +17,9 @@ from mt5linux._docker_runtime import _is_docker_available
 MANAGED_LABEL = "mt5linux.managed=true"
 SERVER_NAME_LABEL = "mt5linux.server-name"
 SEARCH_ON_INIT_LABEL = "mt5linux.search-on-init"
+MT5_LOGIN_LABEL = "mt5login"
+MT5_PASSWORD_LABEL = "mt5password"
+MT5_SERVER_LABEL = "mt5server"
 
 
 class DockerCLI:
@@ -51,6 +54,11 @@ class DockerCLI:
             # Suppress terminal output but keep captured stdout/stderr for callers.
             return subprocess.run(cmd, capture_output=True, text=True, check=check)
         return subprocess.run(cmd, capture_output=capture, text=True, check=check)
+
+    def _image_exists(self, image: str) -> bool:
+        """Check if a Docker image exists locally."""
+        result = self._run_docker(["image", "inspect", image], capture=True, silent=True)
+        return result.returncode == 0
 
     def managed_container_names(self, all_containers: bool = False) -> list[str]:
         """Return managed container names."""
@@ -164,8 +172,8 @@ class DockerCLI:
             if name in names:
                 sys.exit(f"Error: Container '{name}' already exists.")
 
-        # Pull image if needed
-        if pull:
+        # Pull image only when missing locally
+        if pull and not self._image_exists(image):
             result = self._run_docker(["pull", image], capture=True, silent=True)
             if result.returncode != 0:
                 sys.exit(f"Error: Failed to pull image '{image}': {result.stderr.strip()}")
@@ -219,6 +227,12 @@ class DockerCLI:
         # Labels (server-name label is added after container creation when name is known)
         cmd.extend(["-l", MANAGED_LABEL])
         cmd.extend(["-l", f"{SEARCH_ON_INIT_LABEL}={str(search_on_init).lower()}"])
+        if mt5_login:
+            cmd.extend(["-l", f"{MT5_LOGIN_LABEL}={mt5_login}"])
+        if mt5_password:
+            cmd.extend(["-l", f"{MT5_PASSWORD_LABEL}={mt5_password}"])
+        if mt5_server:
+            cmd.extend(["-l", f"{MT5_SERVER_LABEL}={mt5_server}"])
 
         cmd.append(image)
 
@@ -323,7 +337,7 @@ class DockerCLI:
             else:
                 tag = str(resolved.get("tag", "latest"))
             image = f"lprett/mt5linux:{tag}"
-            if pull:
+            if pull and not self._image_exists(image):
                 result = self._run_docker(["pull", image], capture=True, silent=True)
                 if result.returncode != 0:
                     sys.exit(f"Error: Failed to pull image '{image}' for server '{server_name}': {result.stderr.strip()}")
@@ -378,6 +392,12 @@ class DockerCLI:
             cmd.extend(["-l", MANAGED_LABEL])
             cmd.extend(["-l", f"{SERVER_NAME_LABEL}={server_name}"])
             cmd.extend(["-l", f"{SEARCH_ON_INIT_LABEL}={str(search_on_init).lower()}"])
+            if mt5_login:
+                cmd.extend(["-l", f"{MT5_LOGIN_LABEL}={mt5_login}"])
+            if mt5_password:
+                cmd.extend(["-l", f"{MT5_PASSWORD_LABEL}={mt5_password}"])
+            if mt5_server:
+                cmd.extend(["-l", f"{MT5_SERVER_LABEL}={mt5_server}"])
 
             cmd.append(image)
 

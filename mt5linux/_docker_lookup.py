@@ -8,6 +8,9 @@ import subprocess
 MANAGED_LABEL = "mt5linux.managed=true"
 SERVER_NAME_LABEL = "mt5linux.server-name"
 SEARCH_ON_INIT_LABEL = "mt5linux.search-on-init"
+MT5_LOGIN_LABEL = "mt5login"
+MT5_PASSWORD_LABEL = "mt5password"
+MT5_SERVER_LABEL = "mt5server"
 
 
 def _run_docker(args: list[str], capture: bool = True) -> subprocess.CompletedProcess:
@@ -64,10 +67,18 @@ def resolve_server_name(server_name: str) -> dict | None:
     search_on_init_str = labels.get("mt5linux.search-on-init", "true")
     search_on_init = search_on_init_str.lower() == "true"
 
+    # Get MT5 credentials from labels
+    mt5_login = labels.get("mt5login")
+    mt5_password = labels.get("mt5password")
+    mt5_server = labels.get("mt5server")
+
     return {
         "host": "localhost",
         "port": rpyc_port,
         "search_on_init": search_on_init,
+        "mt5_login": mt5_login,
+        "mt5_password": mt5_password,
+        "mt5_server": mt5_server,
     }
 
 
