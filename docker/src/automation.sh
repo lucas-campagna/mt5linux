@@ -36,10 +36,14 @@ wait_teminal64_open() {
 }
 
 is_open_search_server_window() {
-  for WINDOW_ID in $(xdotool search --onlyvisible --classname "terminal64.exe" 2>/dev/null); do
-    WINDOW_NAME=$(xdotool getwindowname $WINDOW_ID)
+  for WINDOW_ID in $(xdotool search --classname "terminal64.exe" 2>/dev/null); do
+    WINDOW_NAME=$(xdotool getwindowname $WINDOW_ID 2>/dev/null)
     if [ "$WINDOW_NAME" = "" ]; then
-      return 0
+      # Filter out 1x1 placeholder windows
+      GEOM=$(xdotool getwindowgeometry $WINDOW_ID 2>/dev/null | grep -oE '[0-9]+x[0-9]+' | head -n1)
+      if [ -n "$GEOM" ] && [ "$GEOM" != "1x1" ]; then
+        return 0
+      fi
     fi
   done
   return 1
