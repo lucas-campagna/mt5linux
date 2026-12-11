@@ -56,7 +56,7 @@ jobs:
       - name: Install Cosign
         uses: sigstore/cosign-installer@v3
         with:
-          cosign-release: 'latest'
+          cosign-release: 'v2.5.2'
 
       - name: Sign distribution artifacts
         env:
@@ -123,7 +123,7 @@ jobs:
       - name: Generate CycloneDX SBOM
         uses: anchore/sbom-action@v0
         with:
-          path: dist/mt5linux
+          path: dist/
           format: "cyclonedx-json"
           output-file: sbom-cyclonedx
 
@@ -131,7 +131,7 @@ jobs:
       - name: Generate SPDX SBOM
         uses: anchore/sbom-action@v0
         with:
-          path: dist/mt5linux
+          path: dist/
           format: "spdx-json"
           output-file: sbom-spdx
 
@@ -139,7 +139,7 @@ jobs:
       - name: Install Cosign
         uses: sigstore/cosign-installer@v3
         with:
-          cosign-release: 'latest'
+          cosign-release: 'v2.5.2'
 
       - name: Sign Linux binary
         env:
