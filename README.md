@@ -54,7 +54,9 @@ explicit `${VARIABLE}` references in YAML values. See the
 
 `MetaTrader5` reads unset constructor parameters from a `.env` file in the
 current working directory. Keys are the parameter names in uppercase (for
-example, `mt5_login` uses `MT5_LOGIN` and `ui_host` uses `UI_HOST`).
+example, `mt5_login` uses `MT5_LOGIN`). The `ui_host` parameter has been
+removed; it now uses the `host` value. For backward compatibility, `UI_HOST`
+in `.env` is mapped to `HOST` if `HOST` is not set.
 
 Configuration precedence is:
 
@@ -68,7 +70,7 @@ take precedence. With `search_on_init=True`, the configured server is searched
 in the terminal before initialization when no `server` is passed to the call.
 
 Built-in defaults are `host="localhost"`, `port=18812`, `timeout=300`,
-`engine="auto"`, `image_tag="latest"`, `ui_host="0.0.0.0"`,
+`engine="auto"`, `image_tag="latest"`,
 `search_on_init=True`, `materialized=True`, and `autostart=False`. The VNC host
 port is auto-selected when starting a container. Unset
 credentials and UI options without defaults remain `None`. See
@@ -83,7 +85,8 @@ Docker container:
 ```python
 from mt5linux import MetaTrader5
 
-mt5 = MetaTrader5(
+# Using context manager (recommended for autostart=True)
+with MetaTrader5(
     host="localhost",
     mt5_login=12345678,
     mt5_password="your_password",
@@ -92,15 +95,31 @@ mt5 = MetaTrader5(
     autostart=True,       # start a managed container (default: False)
     image_tag="latest",   # Docker image tag
     ui_port=8080,         # noVNC http port (auto-selected if None)
-    ui_host="0.0.0.0",  # noVNC host for the UI URL
     ui_password=None,     # noVNC password
     # vnc_port=5901,      # Optional fixed host port; auto-selected by default
+) as mt5:
+    mt5.initialize()
+    print(mt5.terminal_info())
+    # Container is automatically stopped and removed on exit
+```
+
+Or without context manager (cleanup on `shutdown()`):
+
+```python
+from mt5linux import MetaTrader5
+
+mt5 = MetaTrader5(
+    host="localhost",
+    mt5_login=12345678,
+    mt5_password="your_password",
+    mt5_server="Broker-Server",
+    engine="auto",
+    autostart=True,
 )
 mt5.initialize()
-mt5.terminal_info()
+print(mt5.terminal_info())
 mt5.shutdown()
-
-# Container is automatically stopped when mt5 is deleted
+# Container is automatically stopped and removed on shutdown()
 ```
 
 ### Option 2: Manual Docker
@@ -188,6 +207,16 @@ confirms the requested state. This control is available for Docker containers,
 not standalone MT5 servers, and requires an initialized terminal.
 
 For full API documentation, see the [official MetaTrader5 Python integration](https://www.mql5.com/en/docs/integration/python_metatrader5/).
+
+## Container Lifecycle Notes
+
+- **`autostart=False`** (default): Container is managed externally (e.g., via `mt5linux compose up` or `mt5linux run`). The library does not stop/remove it on `shutdown()` or context exit.
+- **`autostart=True`**: Container is created and owned by the library. It is **stopped and removed** when:
+  - The context manager exits (`with MetaTrader5(...) as mt5:`)
+  - `mt5.shutdown()` is called
+  - The `MetaTrader5` instance is garbage collected (`__del__`)
+
+The `ui_host` parameter has been removed; the `host` value is used for UI binding. For backward compatibility, the `UI_HOST` environment variable maps to `HOST` if `HOST` is not set.
 
 ## CLI autocomplete (optional)
 

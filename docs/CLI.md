@@ -37,7 +37,7 @@ Common options:
 | `--vnc-port` | Set the host VNC port | Auto-assigned |
 | `--mt5-login`, `--mt5-password`, `--mt5-server` | Configure MT5 auto-login | Unset |
 | `--ui-password` | Set the noVNC password | Unset |
-| `--host` | Host advertised by the UI/WebSocket configuration | `0.0.0.0` |
+| `--host` | Host for RPyC and UI/WebSocket binding | `0.0.0.0` |
 | `--no-pull` | Do not pull the image, even if it is missing locally | Pull only when missing locally |
 
 The image repository is fixed; choose an image version with `--tag`, not an
@@ -103,7 +103,7 @@ The supported per-server fields are:
 | `novnc_port` | Host port mapped to noVNC HTTP port `8080` | Auto-assigned |
 | `novnc_ws_port` | Host port mapped to noVNC WebSocket port `6080` | Auto-assigned |
 | `vnc_port` | Host port mapped to VNC port `5901` | Auto-assigned |
-| `host` | Host advertised to the noVNC/WebSocket client | `0.0.0.0` |
+| `host` | Host for RPyC and UI/WebSocket binding | `0.0.0.0` |
 | `ui_password` | noVNC UI password | Unset |
 
 The four port options configure **host** ports; omit them to let Docker assign
@@ -142,6 +142,21 @@ from mt5linux import MetaTrader5
 
 mt5 = MetaTrader5(host="my_account_1")
 ```
+
+## Python API changes
+
+The Python `MetaTrader5` class has been updated with the following changes:
+
+- **Removed `ui_host` parameter**: The `host` value is now used for both RPyC and UI binding.
+- **Context manager support**: Use `with MetaTrader5(...) as mt5:` for automatic container cleanup.
+- **Automatic container cleanup**: When `autostart=True`, the container is stopped and removed on:
+  - Context manager exit (`with MetaTrader5(...) as mt5:`)
+  - `mt5.shutdown()` call
+  - Object destruction (`__del__`)
+
+For containers managed by the CLI (`mt5linux run` / `mt5linux compose up`), the library does not stop or remove them on shutdown (use the CLI for that).
+
+For backward compatibility, the `UI_HOST` environment variable maps to `HOST` if `HOST` is not set in `.env` files.
 
 ## Shell autocomplete
 
