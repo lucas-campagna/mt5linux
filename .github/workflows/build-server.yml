@@ -78,7 +78,7 @@ jobs:
           COSIGN_EXPERIMENTAL: 'true'
         run: |
           cosign sign-blob --yes --output-signature dist/mt5server.exe.sig dist/mt5server.exe
-          cosign sign-blob --yes --output-signature dist/mt5server.exe.pem.sig --type=dsse dist/mt5server.exe
+          cosign sign-blob --yes --output-signature dist/mt5server.exe.dsse.sig --bundle=- dist/mt5server.exe
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

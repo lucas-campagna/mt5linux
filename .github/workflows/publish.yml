@@ -63,7 +63,7 @@ jobs:
           COSIGN_EXPERIMENTAL: 'true'
         run: |
           cosign sign-blob --yes --output-signature dist/mt5linux-${{ github.ref_name }}.sig dist/*
-          cosign sign-blob --yes --output-signature dist/mt5linux-${{ github.ref_name }}.pem.sig --type=dsse dist/*
+          cosign sign-blob --yes --output-signature dist/mt5linux-${{ github.ref_name }}.dsse.sig --bundle=- dist/*
 
       # Upload provenance, SBOM, and signatures as release assets
       - name: Create GitHub Release (if not exists)
@@ -146,7 +146,7 @@ jobs:
           COSIGN_EXPERIMENTAL: 'true'
         run: |
           cosign sign-blob --yes --output-signature dist/mt5linux.sig dist/mt5linux
-          cosign sign-blob --yes --output-signature dist/mt5linux.pem.sig --type=dsse dist/mt5linux
+          cosign sign-blob --yes --output-signature dist/mt5linux.dsse.sig --bundle=- dist/mt5linux
 
       - name: Upload Linux binary to Release
         uses: softprops/action-gh-release@v1
