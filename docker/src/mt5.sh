@@ -5,9 +5,23 @@ set -e
 
 start_rpyc_server() {
   log_info "Starting RPyC server on ${MT5_HOST}:${RPYC_PORT}..."
-  wine64 C:/mt5server.exe --host $MT5_HOST --port $RPYC_PORT &
-  RPYC_PID=$!
-  log_info "RPyC server started (PID: $RPYC_PID)"
+  
+  # Use Windows mt5server.exe (runs in Wine) - required for MT5 access
+  if [ -f /app/mt5server.exe ]; then
+    # Check if it's a real executable (not placeholder) - use xxd to check PE header
+    if xxd /app/mt5server.exe 2>/dev/null | head -1 | grep -q "4d 5a"; then
+      wine64 /app/mt5server.exe --host "$MT5_HOST" --port "$RPYC_PORT" &
+      RPYC_PID=$!
+      log_info "Windows RPyC server started (PID: $RPYC_PID)"
+    else
+      log_error "mt5server.exe is a placeholder - not a valid executable"
+      log_error "Please build mt5server.exe and add to GitHub releases"
+      return 1
+    fi
+  else
+    log_error "mt5server.exe not found"
+    return 1
+  fi
 }
 
 start_mt5() {

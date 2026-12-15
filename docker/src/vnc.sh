@@ -23,7 +23,12 @@ start_novnc_http() {
   log_info "Starting noVNC http server on port $NOVNC_PAGE_PORT..."
   echo "{\"port\": $NOVNC_WS_HOST_PORT, \"host\": \"$NOVNC_HOST\"}" >/opt/noVNC/defaults.json
   ln -sf /opt/noVNC/vnc.html /opt/noVNC/index.html
-  (cd /opt/noVNC && ./http-server --nocache -ip "$NOVNC_PAGE_PORT" >&2 2>/dev/null) &
+  if [ -f /opt/noVNC/http-server ] && [ -x /opt/noVNC/http-server ]; then
+    (cd /opt/noVNC && ./http-server --nocache -ip "$NOVNC_PAGE_PORT" >&2 2>/dev/null) &
+  else
+    log_warn "http-server binary not found, falling back to Python http.server"
+    (cd /opt/noVNC && python3 -m http.server "$NOVNC_PAGE_PORT" --bind 0.0.0.0 >&2 2>/dev/null) &
+  fi
   NOVNC_PAGE_PID=$!
 
   sleep 1
