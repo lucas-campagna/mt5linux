@@ -249,6 +249,47 @@ class MT5Service(Service):
             logger.error(f"market_book_release error: {e}")
             return False
 
+    def exposed_search_server(self, server_name: str) -> bool:
+        """Search for a server in MT5 terminal via the FIFO mechanism."""
+        if not server_name:
+            logger.error("Server name not provided")
+            return False
+        
+        import os
+        import time
+        import uuid
+        
+        request_id = uuid.uuid4().hex
+        request_path = r"C:\server"
+        result_path = rf"C:\server_search_done\{request_id}"
+        
+        logger.info(f"Searching for server: {server_name}")
+        
+        # Write server name to request FIFO
+        try:
+            with open(request_path, 'w') as f:
+                f.write(f"{request_id}\t{server_name}\n")
+        except Exception as e:
+            logger.error(f"Failed to write to request FIFO: {e}")
+            return False
+        
+        # Wait for result
+        deadline = time.time() + 60
+        while not os.path.exists(result_path):
+            if time.time() >= deadline:
+                logger.error(f"Timeout waiting for server search: {server_name}")
+                return False
+            time.sleep(0.1)
+        
+        try:
+            with open(result_path, 'r') as f:
+                status = f.read().strip()
+            os.remove(result_path)
+            return status == 'ok'
+        except Exception as e:
+            logger.error(f"Error reading search result: {e}")
+            return False
+
 
 def main():
     parser = argparse.ArgumentParser(description='MT5 RPyC Server')
