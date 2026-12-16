@@ -8,8 +8,8 @@ start_rpyc_server() {
   
   # Use Windows mt5server.exe (runs in Wine) - required for MT5 access
   if [ -f /app/mt5server.exe ]; then
-    # Check if it's a real executable (not placeholder) - use xxd to check PE header
-    if xxd /app/mt5server.exe 2>/dev/null | head -1 | grep -q "4d 5a"; then
+    # Check if it's a real executable (not placeholder) - use xxd to check PE header (MZ = 4d5a)
+    if xxd /app/mt5server.exe 2>/dev/null | head -1 | grep -q "4d5a"; then
       wine64 /app/mt5server.exe --host "$MT5_HOST" --port "$RPYC_PORT" &
       RPYC_PID=$!
       log_info "Windows RPyC server started (PID: $RPYC_PID)"
