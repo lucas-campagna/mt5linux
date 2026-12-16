@@ -40,13 +40,13 @@ jobs:
       - name: Verify executable
         working-directory: ./mt5server/dist
         run: |
-          ls -la mt5server.exe
-          file mt5server.exe
+          Get-ChildItem mt5server.exe
+          # Note: 'file' command not available on Windows, skipping
 
       - name: Create release asset
         if: startsWith(github.ref, 'refs/tags/server-')
         run: |
-          cp mt5server/dist/mt5server.exe mt5server-${{ github.ref_name }}.exe
+          Copy-Item mt5server/dist/mt5server.exe mt5server-${{ github.ref_name }}.exe
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
