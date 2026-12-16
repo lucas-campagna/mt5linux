@@ -10,10 +10,11 @@ import time
 import argparse
 import logging
 
+# Import MetaTrader5 at top level so PyInstaller detects it
+import MetaTrader5 as mt5
+
 # Add the MetaTrader5 package path
 sys.path.insert(0, os.path.join(os.environ.get('WINEPREFIX', 'C:/'), 'MT5'))
-
-import MetaTrader5 as mt5
 from rpyc.utils.server import ThreadedServer
 from rpyc.core.service import Service
 
@@ -35,6 +36,7 @@ class MT5Service(Service):
         """Initialize MT5 connection."""
         logger.info(f"MT5 initialize called with: {kwargs}")
         try:
+            # Use the top-level mt5 import
             result = mt5.initialize(**kwargs)
             self._initialized = result
             logger.info(f"MT5 initialize result: {result}")
