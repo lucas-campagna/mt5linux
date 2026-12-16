@@ -30,6 +30,11 @@ class MT5Service(Service):
     
     __module__ = 'mt5server'
     
+    @property
+    def getmodule(self):
+        """Return module name for RPyC introspection compatibility."""
+        return self.__module__
+    
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._initialized = False
