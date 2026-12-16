@@ -47,6 +47,16 @@ class MT5Service(Service):
         except Exception as e:
             logger.error(f"eval error: {e}\n{traceback.format_exc()}")
             raise
+
+    def exposed_execute(self, code: str):
+        """Execute Python code in the container."""
+        import traceback
+        try:
+            exec(code)
+            return None
+        except Exception as e:
+            logger.error(f"execute error: {e}\n{traceback.format_exc()}")
+            raise
     
     def exposed_initialize(self, **kwargs):
         """Initialize MT5 connection."""
