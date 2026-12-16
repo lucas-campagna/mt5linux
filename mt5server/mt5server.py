@@ -28,6 +28,8 @@ logger = logging.getLogger(__name__)
 class MT5Service(Service):
     """RPyC service exposing MetaTrader5 API."""
     
+    __module__ = 'mt5server'
+    
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._initialized = False
