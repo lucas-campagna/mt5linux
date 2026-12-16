@@ -1,0 +1,97 @@
+name: Build mt5server.exe
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'server-*'
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  build:
+    name: Build mt5server.exe (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller rpyc numpy pandas pytz
+          # Install MetaTrader5 - will be available in Wine environment
+          # For build, we just need it importable (stub is fine)
+
+      - name: Build mt5server.exe
+        working-directory: ./mt5server
+        run: |
+          pyinstaller mt5server.spec --clean
+
+      - name: Verify executable
+        working-directory: ./mt5server/dist
+        run: |
+          ls -la mt5server.exe
+          file mt5server.exe
+
+      - name: Create release asset
+        if: startsWith(github.ref, 'refs/tags/server-')
+        run: |
+          cp mt5server/dist/mt5server.exe mt5server-${{ github.ref_name }}.exe
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mt5server-windows
+          path: mt5server/dist/mt5server.exe
+          retention-days: 30
+
+  publish:
+    name: Publish to GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/server-')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: mt5server-windows
+          path: dist
+
+      - name: Get release info
+        id: release
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const release = await github.rest.repos.getReleaseByTag({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              tag: context.ref.replace('refs/tags/', '')
+            });
+            return release.data;
+
+      - name: Upload mt5server.exe to release
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const file = fs.readFileSync('dist/mt5server.exe');
+            await github.rest.repos.uploadReleaseAsset({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              release_id: ${{ steps.release.outputs.id }},
+              name: 'mt5server.exe',
+              data: file,
+              headers: { 'content-type': 'application/octet-stream' }
+            });
