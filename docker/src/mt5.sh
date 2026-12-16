@@ -14,13 +14,15 @@ start_rpyc_server() {
       RPYC_PID=$!
       log_info "Windows RPyC server started (PID: $RPYC_PID)"
     else
-      log_error "mt5server.exe is a placeholder - not a valid executable"
-      log_error "Please build mt5server.exe and add to GitHub releases"
-      return 1
+      log_warn "mt5server.exe is a placeholder - skipping RPyC server"
+      log_warn "Please build mt5server.exe and add to GitHub releases for full functionality"
+      RPYC_PID=0
+      return 0
     fi
   else
-    log_error "mt5server.exe not found"
-    return 1
+    log_warn "mt5server.exe not found - skipping RPyC server"
+    RPYC_PID=0
+    return 0
   fi
 }
 
@@ -34,7 +36,7 @@ start_watchdog() {
   watchdog_rpyc() {
     while true; do
       sleep 10
-      if ! kill -0 $RPYC_PID 2>/dev/null; then
+      if [ "$RPYC_PID" -gt 0 ] && ! kill -0 $RPYC_PID 2>/dev/null; then
         log_info "RPyC server crashed (PID: $RPYC_PID). Restarting..."
         start_rpyc_server
       fi

@@ -19,6 +19,10 @@ start_novnc_http
 
 init_wine
 
+# Start MT5 terminal FIRST - other automations depend on it
+start_mt5
+wait_for_terminal64
+
 algo_trading_automation &
 ALGO_TRADING_PID=$!
 
@@ -27,9 +31,6 @@ SERVER_SEARCH_PID=$!
 
 update_manager_automation &
 UPDATE_MANAGER_PID=$!
-
-start_mt5
-wait_for_terminal64
 
 login_automation &
 LOGIN_PID=$!

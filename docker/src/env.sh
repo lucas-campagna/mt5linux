@@ -12,3 +12,6 @@ export WIN_ROOT="$WINEPREFIX/drive_c"
 export MT5="$WIN_ROOT/MT5"
 export WINEDLLOVERRIDES="mscoree="
 export MT5_HOST=0.0.0.0
+
+# Ensure wine64 is in PATH
+export PATH="/usr/bin:$PATH"
