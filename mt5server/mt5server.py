@@ -37,6 +37,16 @@ class MT5Service(Service):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._initialized = False
+
+    def exposed_eval(self, code: str):
+        """Evaluate Python code in the container."""
+        import traceback
+        try:
+            result = eval(code)
+            return result
+        except Exception as e:
+            logger.error(f"eval error: {e}\n{traceback.format_exc()}")
+            raise
     
     def exposed_initialize(self, **kwargs):
         """Initialize MT5 connection."""
