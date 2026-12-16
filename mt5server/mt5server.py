@@ -30,7 +30,7 @@ class MT5Service(Service):
     
     __module__ = 'mt5server'
     
-    def getmodule(self):
+    def getmodule(self, *args, **kwargs):
         """Return module name for RPyC introspection compatibility."""
         return self.__module__
     
