@@ -57,6 +57,11 @@ class MT5Service(Service):
         except Exception as e:
             logger.error(f"execute error: {e}\n{traceback.format_exc()}")
             raise
+
+    @property
+    def namespace(self):
+        """Return namespace for RPyC classic.connect compatibility."""
+        return {}
     
     def exposed_initialize(self, **kwargs):
         """Initialize MT5 connection."""
