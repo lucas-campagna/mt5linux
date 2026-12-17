@@ -382,7 +382,6 @@ class Runtime(ABC):
             env_vars.append(f"MT5_SERVER={mt5_server}")
         if vnc_password:
             env_vars.append(f"UI_PASSWORD={vnc_password}")
-        env_vars.append(f"NOVNC_PORT={novnc_port}")
 
         ports = {
             f"{novnc_port}:8080": None,

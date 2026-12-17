@@ -106,7 +106,6 @@ COPY src/ /app/src/
 RUN chmod +x /app/src/*.sh
 
 # Common environment
-ENV NOVNC_PORT=5901
 ENV NOVNC_HOST=0.0.0.0
 ENV RPYC_PORT=18812
 ENV WEBSOCKET_PORT=6080
@@ -175,7 +174,6 @@ RUN tar xzvf /app/mt5.tar.gz -C /opt/wineprefix/drive_c/MT5 && \
 COPY src/ /app/src/
 RUN chmod +x /app/src/*.sh
 
-ENV NOVNC_PORT=5901
 ENV NOVNC_HOST=0.0.0.0
 ENV RPYC_PORT=18812
 ENV WEBSOCKET_PORT=6080

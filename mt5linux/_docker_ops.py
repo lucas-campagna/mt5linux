@@ -146,8 +146,6 @@ def build_run_command(
         f"MT5_SERVER={mt5_server or ''}",
         f"UI_PASSWORD={ui_password if ui_password is not None else ''}",
         f"UI_HOST={host}",
-        "VNC_PORT=5901",
-        "NOVNC_PORT=6080",  # Container WebSocket port
     ]
     if extra_env:
         for key, value in extra_env.items():
