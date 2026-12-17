@@ -133,7 +133,7 @@ def test_docker_run_command_uses_fixed_internal_vnc_ports_without_port_env():
     assert "32769:6080" in port_mappings
     assert "32770:5901" in port_mappings
     assert not any(
-        variable.split("=", 1)[0] in {"NOVNC_PORT", "VNC_PORT"}
+        variable.split("=", 1)[0] in {"NOVNC_PORT", "VNC_PORT", "UI_HOST"}
         for variable in env_vars
     )
 

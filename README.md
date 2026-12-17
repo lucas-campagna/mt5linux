@@ -91,7 +91,7 @@ Tag specific versions: `lprett/mt5linux:1.1.1`, `lprett/mt5linux:1.1.1-slim`, `l
 
 This section describes `.env` defaults for the Python `MetaTrader5(...)` API. The Linux CLI's `compose` command has different behavior: it substitutes explicit `${VARIABLE}` references in YAML values. See the [CLI guide](docs/CLI.md#yaml-composition-and-env-files).
 
-`MetaTrader5` reads unset constructor parameters from a `.env` file in the current working directory. Keys are the parameter names in uppercase (for example, `mt5_login` uses `MT5_LOGIN`). The `ui_host` parameter has been removed; it now uses the `host` value. For backward compatibility, `UI_HOST` in `.env` is mapped to `HOST` if `HOST` is not set.
+`MetaTrader5` reads unset constructor parameters from a `.env` file in the current working directory. Keys are the parameter names in uppercase (for example, `mt5_login` uses `MT5_LOGIN`). `HOST` is used for both the RPyC connection and the noVNC UI address.
 
 Configuration precedence is:
 
@@ -237,8 +237,6 @@ For full API documentation, see the [official MetaTrader5 Python integration](ht
   - The context manager exits (`with MetaTrader5(...) as mt5:`)
   - `mt5.shutdown()` is called
   - The `MetaTrader5` instance is garbage collected (`__del__`)
-
-The `ui_host` parameter has been removed; the `host` value is used for UI binding. For backward compatibility, the `UI_HOST` environment variable maps to `HOST` if `HOST` is not set.
 
 ## CLI Autocomplete (Optional)
 

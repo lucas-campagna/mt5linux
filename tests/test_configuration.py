@@ -67,7 +67,6 @@ MT5_PASSWORD=secret
 MT5_SERVER=demo-server
 UI_PORT=6080
 UI_PASSWORD=ui-secret
-UI_HOST=192.0.2.10
 VNC_PORT=5902
 SEARCH_ON_INIT=no
 MATERIALIZED=0
@@ -89,7 +88,7 @@ AUTOSTART=yes
         mt5_server="demo-server",
         ui_port=6080,
         ui_password="ui-secret",
-        ui_host="env-host",  # Now derived from host (HOST takes precedence over UI_HOST)
+        ui_host="env-host",  # Derived from HOST
         vnc_port=5902,
         materialized=False,
         autostart=True,
@@ -105,6 +104,14 @@ AUTOSTART=yes
     assert "'login': 10001" in initialize_code
     assert "'password': 'secret'" in initialize_code
     assert "'server': 'demo-server'" in initialize_code
+
+
+def test_ui_host_env_is_not_a_host_alias(tmp_path, mocked_container_manager):
+    (tmp_path / ".env").write_text("UI_HOST=legacy-host\n", encoding="utf-8")
+
+    MetaTrader5()
+
+    assert mocked_container_manager.call_args.kwargs["host"] == "localhost"
 
 
 def test_code_values_override_env_values(

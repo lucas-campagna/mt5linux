@@ -236,6 +236,13 @@ class TestEnvInterpolation:
         assert resolved["vnc_port"] is None
         assert resolved["host"] == "0.0.0.0"
 
+    def test_ui_host_yaml_key_is_not_supported(self, cli):
+        resolved = cli._resolve_compose_params(
+            {"ui_host": "legacy-host"}, {}, "test"
+        )
+        assert resolved["host"] == "0.0.0.0"
+        assert "ui_host" not in resolved
+
     def test_generated_ports_are_none(self, cli):
         """Test port values default to None (auto-assign)."""
         resolved = cli._resolve_compose_params({}, {}, "test")
@@ -660,7 +667,6 @@ servers:
     mt5_server: "server"
     ui_port: 6080
     ui_password: "uipass"
-    ui_host: "0.0.0.0"
     vnc_port: 5901
     search_on_init: true
     materialized: true
@@ -674,7 +680,7 @@ servers:
         mapped_params = {
             "host", "port", "timeout", "engine", "image_tag",
             "mt5_login", "mt5_password", "mt5_server",
-            "ui_port", "ui_password", "ui_host", "vnc_port",
+            "ui_port", "ui_password", "vnc_port",
             "search_on_init", "materialized", "autostart"
         }
         assert yaml_params.issubset(mapped_params)

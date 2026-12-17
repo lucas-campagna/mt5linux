@@ -52,10 +52,6 @@ def _resolve_config(parameters):
         else {}
     )
 
-    # Map legacy UI_HOST to host for backward compatibility
-    if "UI_HOST" in env_values and "HOST" not in env_values:
-        env_values["HOST"] = env_values["UI_HOST"]
-
     resolved = {}
     for name, value in parameters.items():
         if value is not None:

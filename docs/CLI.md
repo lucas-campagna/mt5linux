@@ -172,8 +172,6 @@ The Python `MetaTrader5` class has been updated with the following changes:
 
 For containers managed by the CLI (`mt5linux run` / `mt5linux compose up`), the library does not stop or remove them on shutdown (use the CLI for that).
 
-For backward compatibility, the `UI_HOST` environment variable maps to `HOST` if `HOST` is not set in `.env` files.
-
 ---
 
 ## Shell Autocomplete

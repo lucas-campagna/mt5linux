@@ -140,7 +140,6 @@ class DockerCLI:
             mt5_password=mt5_password,
             mt5_server=mt5_server,
             ui_password=ui_password,
-            host=host,
         )
 
         print("Creating container...")
@@ -226,7 +225,7 @@ class DockerCLI:
             pull_image_if_missing(image, pull)
 
             # Build and run container using shared logic
-            host = resolved.get("host", resolved.get("ui_host", "0.0.0.0"))
+            host = resolved.get("host", "0.0.0.0")
             mt5_login = resolved.get("mt5_login", "")
             mt5_password = resolved.get("mt5_password", "")
             mt5_server = resolved.get("mt5_server", "")
@@ -243,7 +242,6 @@ class DockerCLI:
                 mt5_password=mt5_password,
                 mt5_server=mt5_server,
                 ui_password=ui_password,
-                host=host,
                 extra_labels={SERVER_NAME_LABEL: server_name},
             )
 
@@ -256,7 +254,7 @@ class DockerCLI:
             time.sleep(2)
             ws_host_port = get_published_port(server_name, 6080)
             if ws_host_port:
-                update_novnc_defaults(server_name, ws_host_port, resolved.get('host', resolved.get('ui_host', '0.0.0.0')))
+                update_novnc_defaults(server_name, ws_host_port, host)
 
             print(f"  Server '{server_name}' created.")
 
@@ -281,7 +279,6 @@ class DockerCLI:
             "mt5_server": None,
             "ui_password": None,
             "host": "0.0.0.0",
-            "ui_host": "0.0.0.0",
         }
 
         resolved = {}

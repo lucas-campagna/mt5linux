@@ -74,7 +74,6 @@ def build_run_command(
     mt5_password: Optional[str] = None,
     mt5_server: Optional[str] = None,
     ui_password: Optional[str] = None,
-    host: str = "0.0.0.0",
     restart: str = "unless-stopped",
     extra_env: Optional[dict[str, str]] = None,
     extra_labels: Optional[dict[str, str]] = None,
@@ -94,7 +93,6 @@ def build_run_command(
         mt5_password: MT5 password for env var and label
         mt5_server: MT5 server for env var and label
         ui_password: noVNC password
-        host: UI host for NOVNC_HOST env
         restart: Restart policy
         extra_env: Additional environment variables
         extra_labels: Additional labels
@@ -145,7 +143,6 @@ def build_run_command(
         f"MT5_PASSWORD={mt5_password or ''}",
         f"MT5_SERVER={mt5_server or ''}",
         f"UI_PASSWORD={ui_password if ui_password is not None else ''}",
-        f"UI_HOST={host}",
     ]
     if extra_env:
         for key, value in extra_env.items():
