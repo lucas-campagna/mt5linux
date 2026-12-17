@@ -179,9 +179,9 @@ class DockerCLI:
         if not path.is_file():
             sys.exit(f"Error: Composition file '{file_path}' not found.")
 
-        # Read .env for interpolation
+        # Read .env for interpolation (from compose file's directory)
         env_values = {}
-        env_path = Path.cwd() / ".env"
+        env_path = path.parent / ".env"
         if env_path.is_file():
             from dotenv import dotenv_values
             env_values = dotenv_values(dotenv_path=env_path, interpolate=False)

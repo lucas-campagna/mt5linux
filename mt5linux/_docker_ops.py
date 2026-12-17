@@ -17,18 +17,26 @@ MT5_SERVER_LABEL = "mt5server"
 
 
 def _run_docker(
-    args: list[str], capture: bool = True, check: bool = False, silent: bool = False, text: bool = True, **kwargs
+    args: list[str],
+    capture: bool = True,
+    check: bool = False,
+    silent: bool = False,
+    text: bool = True,
+    **kwargs,
 ) -> subprocess.CompletedProcess:
     """Run a docker command."""
     cmd = ["docker"] + args
     if silent:
-        return subprocess.run(cmd, capture_output=True, text=text, check=check, **kwargs)
+        return subprocess.run(
+            cmd, capture_output=True, text=text, check=check, **kwargs
+        )
     return subprocess.run(cmd, capture_output=capture, text=text, check=check, **kwargs)
 
 
 def _is_docker_available() -> bool:
     """Check if Docker CLI is available."""
     import shutil
+
     return shutil.which("docker") is not None
 
 

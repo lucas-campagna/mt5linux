@@ -55,7 +55,7 @@ RUN curl -s "https://api.github.com/repos/lucas-campagna/mt5linux/releases/lates
     jq -r '.assets[]? | select(.name | contains("mt5server")) | .browser_download_url' | \
     xargs -r -I {} curl -L -o /opt/wineprefix/drive_c/mt5server.exe {} && \
     echo "mt5server.exe: $(ls -lh /opt/wineprefix/drive_c/mt5server.exe 2>/dev/null || echo 'NOT FOUND - creating placeholder')" && \
-    [ -f /opt/wineprefix/drive_c/mt5server.exe ] || echo "# Placeholder for mt5server.exe" > /opt/wineprefix/drive_c/mt5server.exe
+    [ -f /opt/wineprefix/drive_c/mt5server.exe ] && xxd /opt/wineprefix/drive_c/mt5server.exe | head -1 | grep -q "4d5a" || (echo "Invalid mt5server.exe, creating placeholder" && echo "# Placeholder for mt5server.exe" > /opt/wineprefix/drive_c/mt5server.exe)
 
 # Prepare MT5 and opt tarballs for runtime stages
 RUN cd /opt/wineprefix/drive_c/MT5 && \
