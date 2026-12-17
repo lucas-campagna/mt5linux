@@ -53,10 +53,9 @@ wait_for_terminal64() {
 }
 
 wait_for_mt5_and_type_server() {
-  test $FIRST_RUN || return
-  if [ "$MT5_SERVER" ]; then
-    log_info "Waiting for MT5 start to search for server $MT5_SERVER"
-    wait_for_terminal64
-    search_server_window "$MT5_SERVER"
-  fi
+  [ -n "$MT5_SERVER" ] || return 0
+
+  log_info "Waiting for MT5 start to search for server $MT5_SERVER"
+  wait_for_terminal64
+  search_server_window "$MT5_SERVER"
 }

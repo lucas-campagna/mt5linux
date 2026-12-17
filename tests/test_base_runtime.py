@@ -144,6 +144,24 @@ def test_server_search_automation_acknowledges_requests():
     assert 'read -r REQUEST_ID SERVER_NAME < "$WIN_ROOT/server"' in script
     assert '"$WIN_ROOT/server_search_done/$REQUEST_ID"' in script
     assert "printf 'ok'" in script
+    assert 'get_search_server_window_id()' in script
+    assert '$XDOTOOL windowfocus --sync "$SEARCH_WINDOW_ID"' in script
+    assert (
+        '$XDOTOOL mousemove --window "$SEARCH_WINDOW_ID" "$INPUT_X" "$INPUT_Y"'
+        in script
+    )
+
+
+def test_configured_server_search_runs_before_login_automation():
+    docker_src = Path(__file__).parents[1] / "docker" / "src"
+    mt5_script = (docker_src / "mt5.sh").read_text()
+    main_script = (docker_src / "main.sh").read_text()
+
+    assert "test $FIRST_RUN || return" not in mt5_script
+    assert 'search_server_window "$MT5_SERVER"' in mt5_script
+    assert main_script.index("wait_for_mt5_and_type_server") < main_script.index(
+        "login_automation &"
+    )
 
 
 def test_docker_runtime_reads_actual_vnc_host_port():

@@ -29,14 +29,15 @@ ALGO_TRADING_PID=$!
 server_search_automation &
 SERVER_SEARCH_PID=$!
 
+if ! wait_for_mt5_and_type_server; then
+  log_error "Failed to search for configured MT5 server '$MT5_SERVER' at startup"
+fi
+
 update_manager_automation &
 UPDATE_MANAGER_PID=$!
 
 login_automation &
 LOGIN_PID=$!
-
-wait_for_mt5_and_type_server &
-MT5_SETUP_PID=$!
 
 start_rpyc_server
 start_watchdog

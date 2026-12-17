@@ -38,18 +38,23 @@ wait_teminal64_open() {
   done
 }
 
-is_open_search_server_window() {
-  for WINDOW_ID in $($XDOTOOL search --classname "terminal64.exe" 2>/dev/null); do
+get_search_server_window_id() {
+  for WINDOW_ID in $($XDOTOOL search --onlyvisible --classname "terminal64.exe" 2>/dev/null); do
     WINDOW_NAME=$($XDOTOOL getwindowname $WINDOW_ID 2>/dev/null)
-    if [ "$WINDOW_NAME" = "" ]; then
-      # Filter out 1x1 placeholder windows
-      GEOM=$($XDOTOOL getwindowgeometry $WINDOW_ID 2>/dev/null | grep -oE '[0-9]+x[0-9]+' | head -n1)
-      if [ -n "$GEOM" ] && [ "$GEOM" != "1x1" ]; then
-        return 0
-      fi
-    fi
+    [ -z "$WINDOW_NAME" ] || continue
+
+    # Filter out 1x1 placeholder windows.
+    GEOM=$($XDOTOOL getwindowgeometry $WINDOW_ID 2>/dev/null | grep -oE '[0-9]+x[0-9]+' | head -n1)
+    [ -n "$GEOM" ] && [ "$GEOM" != "1x1" ] || continue
+
+    printf '%s\n' "$WINDOW_ID"
+    return 0
   done
   return 1
+}
+
+is_open_search_server_window() {
+  get_search_server_window_id >/dev/null
 }
 
 server_search_automation() {
@@ -102,7 +107,8 @@ server_search_automation() {
 }
 
 search_server_window() {
-  INPUT_ELEMENT="230 230"
+  INPUT_X=62
+  INPUT_Y=88
 
   SERVER_NAME=$1
   [ -z "$SERVER_NAME" ] && return 1
@@ -119,8 +125,17 @@ search_server_window() {
       sleep 0.1
     done
   fi
+
+  SEARCH_WINDOW_ID=$(get_search_server_window_id) || return 1
+  log_info "Focusing server search window $SEARCH_WINDOW_ID"
+  $XDOTOOL windowraise "$SEARCH_WINDOW_ID" 2>/dev/null || true
+  $XDOTOOL windowfocus --sync "$SEARCH_WINDOW_ID" || return 1
+
   log_info "Server search: typing $SERVER_NAME"
-  $XDOTOOL mousemove $INPUT_ELEMENT click 1 type "$SERVER_NAME"
+  $XDOTOOL mousemove --window "$SEARCH_WINDOW_ID" "$INPUT_X" "$INPUT_Y"
+  $XDOTOOL click 1
+  $XDOTOOL key ctrl+a
+  $XDOTOOL type --clearmodifiers --delay 25 "$SERVER_NAME"
   $XDOTOOL key Enter
   sleep 3
   close_search_server_window
