@@ -110,7 +110,7 @@ The root [`mt5linux.yml`](../mt5linux.yml) demonstrates two accounts, dynamic po
 
 `.env` values are substituted only when referenced as `${VARIABLE}` in the YAML. They are **not** automatically mapped to fields by name. Literal YAML values take effect as written; omitted fields use their documented defaults. A referenced variable that is missing from `.env` is an error. For example, `mt5_password` is the YAML field and `PASSWORD_AC1` is the variable name in `.env`.
 
-The Python `MetaTrader5(...)` API has separate `.env` behavior: it reads uppercase constructor names as defaults. See the [README `.env` section](../README.md#env-configuration) for that API behavior.
+The Python `MetaTrader5(...)` API has separate `.env` behavior: it reads uppercase constructor names as defaults. See the [Python API guide](PYTHON_API.md#configuration-and-env) for details.
 
 ### Composition Fields
 
@@ -172,6 +172,8 @@ The Python `MetaTrader5` class has been updated with the following changes:
 
 For containers managed by the CLI (`mt5linux run` / `mt5linux compose up`), the library does not stop or remove them on shutdown (use the CLI for that).
 
+For Python API configuration and usage, see the [Python API guide](PYTHON_API.md).
+
 ---
 
 ## Shell Autocomplete
@@ -191,6 +193,14 @@ Restart your shell after activation. Completion covers commands and managed cont
 
 All artifacts are signed with Cosign keyless signatures and include SLSA provenance + SBOMs.
 
+### Verify PyPI Package
+```bash
+cosign verify-blob --inclusion-certificate <(cat mt5linux-1.1.1-py3-none-any.whl.pem.sig) \
+  --certificate-identity-regexp "https://github.com/lucas-campagna/mt5linux/.github/workflows/publish.yml" \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+  mt5linux-1.1.1-py3-none-any.whl
+```
+
 ### Verify Docker Images
 ```bash
 # Get digest first
@@ -203,11 +213,30 @@ cosign verify lprett/mt5linux@${digest} \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
 ```
 
-### View SBOM
+### Verify Windows Server (`mt5server.exe`)
+```bash
+cosign verify-blob --inclusion-certificate <(cat mt5server.exe.pem.sig) \
+  --certificate-identity-regexp "https://github.com/lucas-campagna/mt5linux/.github/workflows/build-server.yml" \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+  mt5server.exe
+```
+
+### Verify Linux Binary (`mt5linux`)
+```bash
+cosign verify-blob --inclusion-certificate <(cat mt5linux.pem.sig) \
+  --certificate-identity-regexp "https://github.com/lucas-campagna/mt5linux/.github/workflows/publish.yml" \
+  --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+  mt5linux
+```
+
+### View SBOMs
 ```bash
 # From Docker image
 docker sbom lprett/mt5linux:1.1.1
 
-# From GitHub Release
+# From GitHub Release assets
 curl -sL https://github.com/lucas-campagna/mt5linux/releases/download/1.1.1/sbom.cyclonedx.json | jq .
 ```
+
+SBOMs are attached to each GitHub release. The release assets include
+`sbom.cyclonedx.json` and `sbom.spdx.json`.
